@@ -287,12 +287,12 @@
       const header = d3.select(container).append('div').attr('class', 'header');
 
       const legend = header.append('div').attr('class', 'legend');
-      legend.append('div').attr('class', 'legend-title').text('Legend');
+      legend.append('div').attr('class', 'legend-title').text('범례');
       const legendItems = legend.append('div').attr('class', 'items');
 
       const controls = header.append('div').attr('class', 'controls');
       const controlGroup = controls.append('div').attr('class', 'control-group');
-      controlGroup.append('label').attr('for', 'metric-select-beta').text('Metric');
+      controlGroup.append('label').attr('for', 'metric-select-beta').text('지표');
       const select = controlGroup.append('select').attr('id', 'metric-select-beta');
 
       // Populate dropdown
@@ -300,7 +300,7 @@
         .data(evaluations)
         .enter()
         .append('option')
-        .text(d => d)
+        .text(d => d === 'Average' ? '평균' : d)
         .attr('value', d => d);
 
       // Build legend
@@ -317,7 +317,7 @@
 
         const sftItem = legendItems.append('span').attr('class', 'item');
         sftItem.append('span').attr('class', 'swatch-dashed');
-        sftItem.append('span').text('SFT checkpoint');
+        sftItem.append('span').text('SFT 체크포인트');
       };
 
       buildLegend();
@@ -392,7 +392,7 @@
           .attr("text-anchor", "middle")
           .attr("x", innerWidth / 2)
           .attr("y", innerHeight + 40)
-          .text("Beta");
+          .text("β");
 
         g.append("text")
           .attr("class", "axis-label")
@@ -400,7 +400,7 @@
           .attr("transform", "rotate(-90)")
           .attr("y", -45)
           .attr("x", -innerHeight / 2)
-          .text("Score (%)");
+          .text("점수 (%)");
 
         // Line generator
         const line = d3.line()
@@ -454,7 +454,7 @@
           .on("mouseenter", function(event, d) {
             const noThinkValue = noThinkData.find(item => item.Beta === d.Beta);
             const html = `
-              <div class="tooltip-title">Beta ${d.Beta.toFixed(2)}</div>
+              <div class="tooltip-title">β = ${d.Beta.toFixed(2)}</div>
               <div class="tooltip-item">
                 <div class="tooltip-color" style="background-color: ${colors.think};"></div>
                 <span>/think: ${d.Score.toFixed(2)}%</span>
@@ -482,7 +482,7 @@
           .on("mouseenter", function(event, d) {
             const thinkValue = thinkData.find(item => item.Beta === d.Beta);
             const html = `
-              <div class="tooltip-title">Beta ${d.Beta.toFixed(2)}</div>
+              <div class="tooltip-title">β = ${d.Beta.toFixed(2)}</div>
               ${thinkValue ? `
               <div class="tooltip-item">
                 <div class="tooltip-color" style="background-color: ${colors.think};"></div>

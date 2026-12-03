@@ -256,7 +256,7 @@
           modeGroup.className = 'control-group';
 
           const modeLabel = document.createElement('label');
-          modeLabel.textContent = 'Reasoning mode';
+          modeLabel.textContent = '추론 모드';
           modeLabel.setAttribute('for', 'mode-select-' + Date.now());
 
           const modeSelect = document.createElement('select');
@@ -287,7 +287,7 @@
           benchmarkGroup.className = 'control-group';
 
           const benchmarkLabel = document.createElement('label');
-          benchmarkLabel.textContent = 'Benchmark';
+          benchmarkLabel.textContent = '벤치마크';
           benchmarkLabel.setAttribute('for', 'benchmark-select-' + Date.now());
 
           const benchmarkSelect = document.createElement('select');
@@ -321,7 +321,7 @@
           deltaCheckbox.id = 'delta-checkbox-' + Date.now();
 
           const deltaLabel = document.createElement('label');
-          deltaLabel.textContent = 'Show Δ vs SFT';
+          deltaLabel.textContent = 'SFT 대비 변화량(Δ) 표시';
           deltaLabel.setAttribute('for', deltaCheckbox.id);
 
           deltaCheckbox.addEventListener('change', (e) => {
@@ -344,7 +344,7 @@
 
           const legendTitle = document.createElement('div');
           legendTitle.className = 'legend-title';
-          legendTitle.textContent = 'Legend';
+          legendTitle.textContent = '범례';
 
           const legendItems = document.createElement('div');
           legendItems.className = 'items';
@@ -517,7 +517,7 @@
               .attr('text-anchor', 'middle')
               .style('font-size', '12px')
               .style('fill', 'var(--text-color)')
-              .text(showDelta ? 'Δ Score vs SFT (%)' : 'Score (%)');
+              .text(showDelta ? 'SFT 대비 점수 변화량(Δ, %)' : '점수 (%)');
           }
 
           render();
@@ -531,7 +531,7 @@
         })
         .catch((err) => {
           const pre = document.createElement('pre');
-          pre.textContent = 'Error loading data: ' + err.message;
+          pre.textContent = '데이터 불러오기 오류: ' + err.message;
           pre.style.cssText = 'color:red;font-size:12px;padding:12px;margin:0;';
           container.appendChild(pre);
         });

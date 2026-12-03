@@ -323,7 +323,7 @@
           sliderContainer.className = 'slider-container';
 
           const label = document.createElement('label');
-          label.textContent = 'Overlong Penalty';
+          label.textContent = '초과 길이 페널티';
           label.style.fontSize = '12px';
           label.style.fontWeight = '700';
           label.style.color = 'var(--text-color)';
@@ -362,12 +362,12 @@
 
           const legendTitle = document.createElement('div');
           legendTitle.className = 'legend-title';
-          legendTitle.textContent = 'Legend';
+          legendTitle.textContent = '범례';
 
           const legendItems = document.createElement('div');
           legendItems.className = 'items';
 
-          ['APO No-Think (Baseline)', 'GRPO on Math with Overlong Penalty'].forEach((name, idx) => {
+          ['APO No-Think (베이스라인)', '초과 길이 페널티를 적용한 수학 GRPO'].forEach((name, idx) => {
             const item = document.createElement('span');
             item.className = 'item';
 
@@ -405,7 +405,7 @@
             gRoot.selectAll('*').remove();
 
             const datasets = [
-              { name: 'APO No-Think (Baseline)', data: baselineData, idx: 0 },
+              { name: 'APO No-Think (베이스라인)', data: baselineData, idx: 0 },
               { name: selectedComparison.name, data: selectedComparison.data, idx: 1 }
             ];
 
@@ -458,7 +458,7 @@
                 .attr('opacity', 0.6)
                 .on('mouseenter', (event, d) => {
                   const stats = data.statistics;
-                  const html = `<strong>${name}</strong><br/>Tokens: ${d.x0.toFixed(0)} - ${d.x1.toFixed(0)}<br/>Count: ${d.length}<br/>Mean: ${stats.mean.toFixed(0)} | Median: ${stats.median.toFixed(0)}`;
+                  const html = `<strong>${name}</strong><br/>토큰 수: ${d.x0.toFixed(0)} - ${d.x1.toFixed(0)}<br/>빈도: ${d.length}<br/>평균: ${stats.mean.toFixed(0)} | 중앙값: ${stats.median.toFixed(0)}`;
                   showTooltip(html, event);
                 })
                 .on('mouseleave', hideTooltip);
@@ -487,7 +487,7 @@
               .attr('text-anchor', 'middle')
               .style('font-size', '12px')
               .style('fill', 'var(--text-color)')
-              .text('Token count');
+              .text('토큰 수');
 
             // Y axis label
             gRoot.append('text')
@@ -498,7 +498,7 @@
               .attr('text-anchor', 'middle')
               .style('font-size', '12px')
               .style('fill', 'var(--text-color)')
-              .text('Frequency');
+              .text('빈도');
           }
 
           render();
@@ -512,7 +512,7 @@
         })
         .catch((err) => {
           const pre = document.createElement('pre');
-          pre.textContent = 'Error loading data: ' + err.message;
+          pre.textContent = '데이터 불러오기 오류: ' + err.message;
           pre.style.cssText = 'color:red;font-size:12px;padding:12px;margin:0;';
           container.appendChild(pre);
         });

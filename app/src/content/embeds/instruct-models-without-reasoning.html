@@ -226,7 +226,7 @@
             xLabel.setAttribute('y', height + margin.top + 65);
             xLabel.setAttribute('text-anchor', 'middle');
             xLabel.setAttribute('class', 'axis-label');
-            xLabel.innerHTML = '<tspan font-weight="700">Model Size</tspan><tspan font-weight="400"> (Billion parameters)</tspan>';
+            xLabel.innerHTML = '<tspan font-weight="700">모델 크기</tspan><tspan font-weight="400"> (십억 파라미터)</tspan>';
             svg.appendChild(xLabel);
 
             const yLabel = document.createElementNS('http://www.w3.org/2000/svg', 'text');
@@ -235,7 +235,7 @@
             yLabel.setAttribute('text-anchor', 'middle');
             yLabel.setAttribute('transform', 'rotate(-90)');
             yLabel.setAttribute('class', 'axis-label');
-            yLabel.innerHTML = '<tspan font-weight="700">Win rate (%)</tspan><tspan font-weight="400"> • 8 popular LLM Benchmarks</tspan>';
+            yLabel.innerHTML = '<tspan font-weight="700">승률 (%)</tspan><tspan font-weight="400"> • 주요 LLM 벤치마크 8종</tspan>';
             svg.appendChild(yLabel);
 
             // Flèches d'indication
@@ -254,7 +254,7 @@
             arrow1Label.setAttribute('y', arrow1Y - 10);
             arrow1Label.setAttribute('text-anchor', 'middle');
             arrow1Label.setAttribute('class', 'arrow-label');
-            arrow1Label.textContent = 'faster / cheaper';
+            arrow1Label.textContent = '더 빠르고 저렴함';
             svg.appendChild(arrow1Label);
 
             const arrow2 = document.createElementNS('http://www.w3.org/2000/svg', 'path');
@@ -269,7 +269,7 @@
             arrow2Label.setAttribute('dominant-baseline', 'middle');
             arrow2Label.setAttribute('transform', `rotate(-90 ${xScale(1.75) - 50} ${yScale(4.0)})`);
             arrow2Label.setAttribute('class', 'arrow-label');
-            arrow2Label.textContent = 'better';
+            arrow2Label.textContent = '더 나음';
             svg.appendChild(arrow2Label);
 
             // Points modèles

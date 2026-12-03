@@ -239,6 +239,9 @@
       let height = 400;
       const margin = { top: 20, right: 40, bottom: 80, left: 64 };
 
+      const baseModelLabels = { 'Pre-train': '사전 학습', 'Mid-train': '중간 학습' };
+      const formatBaseModel = (m) => baseModelLabels[m] || m;
+
       // Color palette
       let uniqueBaseModels = [];
       const baseModelColors = {};
@@ -297,7 +300,7 @@
         if (!title) {
           title = document.createElement('div');
           title.className = 'legend-title';
-          title.textContent = 'Legend';
+          title.textContent = '범례';
           legend.appendChild(title);
         }
         let items = legend.querySelector('.items');
@@ -315,7 +318,7 @@
           sw.className = 'swatch';
           sw.style.background = baseModelColors[baseModel];
           const txt = document.createElement('span');
-          txt.textContent = baseModel;
+          txt.textContent = formatBaseModel(baseModel);
           el.appendChild(sw);
           el.appendChild(txt);
           items.appendChild(el);
@@ -340,7 +343,7 @@
         if (!label) {
           label = document.createElement('label');
           label.setAttribute('for', 'reasoning-mode-select');
-          label.textContent = 'Reasoning mode';
+          label.textContent = '추론 모드';
           group.appendChild(label);
         }
 
@@ -437,7 +440,7 @@
         groupsMerge.selectAll('rect.bar')
           .on('mouseenter', function (event, d) {
             const benchmark = d3.select(this.parentNode).datum().benchmark;
-            tipInner.innerHTML = `<strong>${d.baseModel}</strong><br/>${benchmark}: <strong>${d.value.toFixed(2)}</strong>`;
+            tipInner.innerHTML = `<strong>${formatBaseModel(d.baseModel)}</strong><br/>${benchmark}: <strong>${d.value.toFixed(2)}</strong>`;
             tip.classList.add('visible');
           })
           .on('mousemove', function (event) {
@@ -475,7 +478,7 @@
           .attr('x', -innerHeight / 2)
           .attr('y', -margin.left + 20)
           .style('text-anchor', 'middle')
-          .text('Score (%)');
+          .text('점수 (%)');
       }
 
       // Load data
@@ -503,7 +506,7 @@
           pre.style.color = 'red';
           pre.style.fontSize = '12px';
           pre.style.padding = '12px';
-          pre.textContent = `Error loading data: ${err.message}`;
+          pre.textContent = `데이터 불러오기 오류: ${err.message}`;
           container.appendChild(pre);
         });
     };
