@@ -191,6 +191,7 @@
         color: var(--text-color, #666);
         font-weight: 600;
         text-transform: lowercase;
+        white-space: nowrap;
     }
 
     .rl-training-sync .sync-symbol {
@@ -455,8 +456,8 @@
             const generatorLeft = getPoint('generator', 'left');
             connections += createPath(trainerRight, generatorLeft, true, linkColor);
             const syncMidX = (trainerRight.x + generatorLeft.x) / 2;
-            connections += `<text x="${syncMidX}" y="${trainerRight.y - 8}" font-size="8" fill="currentColor" opacity="0.6" font-weight="600" text-anchor="middle">sync</text>`;
-            connections += `<text x="${syncMidX}" y="${trainerRight.y + 13}" font-size="8" fill="currentColor" opacity="0.6" font-weight="600" text-anchor="middle">weights</text>`;
+            connections += `<text x="${syncMidX}" y="${trainerRight.y - 8}" font-size="8" fill="currentColor" opacity="0.6" font-weight="600" text-anchor="middle">가중치</text>`;
+            connections += `<text x="${syncMidX}" y="${trainerRight.y + 13}" font-size="8" fill="currentColor" opacity="0.6" font-weight="600" text-anchor="middle">동기화</text>`;
 
             // 7. Prompt → Trainer (diagonal: left of prompt to bottom of trainer)
             connections += createPath(
@@ -494,12 +495,12 @@
                         </svg>
                         
                         <!-- Boxes -->
-                        <div class="box rewards">Rewards</div>
-                        <div class="box verifier">Reward/Verifier<br/>Model</div>
-                        <div class="box rollouts">Rollouts</div>
-                        <div class="box trainer">Trainer (T)</div>
-                        <div class="box generator">Generator (G)</div>
-                        <div class="box prompt">Prompt</div>
+                        <div class="box rewards">보상</div>
+                        <div class="box verifier">보상/검증기<br/>모델</div>
+                        <div class="box rollouts">롤아웃</div>
+                        <div class="box trainer">학습기 (T)</div>
+                        <div class="box generator">생성기 (G)</div>
+                        <div class="box prompt">프롬프트</div>
                     </div>
                     
                     <div class="diagram-separator"></div>
@@ -509,16 +510,16 @@
                 <div class="right-modes">
                     <!-- OFFLINE -->
                     <div class="mode-column">
-                        <div class="mode-header">Offline (s=∞)</div>
+                        <div class="mode-header">오프라인 (s=∞)</div>
                         
                         <div class="step-row">
-                            <span class="step-label">Step k+1</span>
+                            <span class="step-label">스텝 k+1</span>
                             <span class="node node-t">T</span>
                             <span class="node node-g">G</span>
                         </div>
                         
                         <div class="step-row">
-                            <span class="step-label">Step k</span>
+                            <span class="step-label">스텝 k</span>
                             <span class="node node-t">T</span>
                             <span class="node node-g">G</span>
                         </div>
@@ -526,16 +527,16 @@
                         <div class="dots">⋯</div>
                         
                         <div class="step-row">
-                            <span class="step-label">Step 1</span>
+                            <span class="step-label">스텝 1</span>
                             <span class="node node-t">T</span>
                             <span class="node node-g">G</span>
                         </div>
                         
                         <div class="step-row">
-                            <span class="step-label">Step 0</span>
+                            <span class="step-label">스텝 0</span>
                             <span class="node node-t">T</span>
                             <span class="sync-arrow">
-                                <span class="sync-label">sync</span>
+                                <span class="sync-label">동기화</span>
                                 <span class="sync-symbol">⟶</span>
                             </span>
                             <span class="node node-g">G</span>
@@ -544,19 +545,19 @@
 
                     <!-- SEMI-ONLINE -->
                     <div class="mode-column">
-                        <div class="mode-header">Semi-Online (s=k)</div>
+                        <div class="mode-header">준온라인 (s=k)</div>
                         
                         <div class="step-row">
-                            <span class="step-label">Step k+1</span>
+                            <span class="step-label">스텝 k+1</span>
                             <span class="node node-t">T</span>
                             <span class="node node-g">G</span>
                         </div>
                         
                         <div class="step-row">
-                            <span class="step-label">Step k</span>
+                            <span class="step-label">스텝 k</span>
                             <span class="node node-t">T</span>
                             <span class="sync-arrow">
-                                <span class="sync-label">sync</span>
+                                <span class="sync-label">동기화</span>
                                 <span class="sync-symbol">⟶</span>
                             </span>
                             <span class="node node-g">G</span>
@@ -565,16 +566,16 @@
                         <div class="dots">⋯</div>
                         
                         <div class="step-row">
-                            <span class="step-label">Step 1</span>
+                            <span class="step-label">스텝 1</span>
                             <span class="node node-t">T</span>
                             <span class="node node-g">G</span>
                         </div>
                         
                         <div class="step-row">
-                            <span class="step-label">Step 0</span>
+                            <span class="step-label">스텝 0</span>
                             <span class="node node-t">T</span>
                             <span class="sync-arrow">
-                                <span class="sync-label">sync</span>
+                                <span class="sync-label">동기화</span>
                                 <span class="sync-symbol">⟶</span>
                             </span>
                             <span class="node node-g">G</span>
@@ -583,23 +584,23 @@
 
                     <!-- ONLINE -->
                     <div class="mode-column">
-                        <div class="mode-header">Online (s=1)</div>
+                        <div class="mode-header">온라인 (s=1)</div>
                         
                         <div class="step-row">
-                            <span class="step-label">Step k+1</span>
+                            <span class="step-label">스텝 k+1</span>
                             <span class="node node-t">T</span>
                             <span class="sync-arrow">
-                                <span class="sync-label">sync</span>
+                                <span class="sync-label">동기화</span>
                                 <span class="sync-symbol">⟶</span>
                             </span>
                             <span class="node node-g">G</span>
                         </div>
                         
                         <div class="step-row">
-                            <span class="step-label">Step k</span>
+                            <span class="step-label">스텝 k</span>
                             <span class="node node-t">T</span>
                             <span class="sync-arrow">
-                                <span class="sync-label">sync</span>
+                                <span class="sync-label">동기화</span>
                                 <span class="sync-symbol">⟶</span>
                             </span>
                             <span class="node node-g">G</span>
@@ -608,20 +609,20 @@
                         <div class="dots">⋯</div>
                         
                         <div class="step-row">
-                            <span class="step-label">Step 1</span>
+                            <span class="step-label">스텝 1</span>
                             <span class="node node-t">T</span>
                             <span class="sync-arrow">
-                                <span class="sync-label">sync</span>
+                                <span class="sync-label">동기화</span>
                                 <span class="sync-symbol">⟶</span>
                             </span>
                             <span class="node node-g">G</span>
                         </div>
                         
                         <div class="step-row">
-                            <span class="step-label">Step 0</span>
+                            <span class="step-label">스텝 0</span>
                             <span class="node node-t">T</span>
                             <span class="sync-arrow">
-                                <span class="sync-label">sync</span>
+                                <span class="sync-label">동기화</span>
                                 <span class="sync-symbol">⟶</span>
                             </span>
                             <span class="node node-g">G</span>

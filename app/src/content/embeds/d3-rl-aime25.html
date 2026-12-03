@@ -386,14 +386,14 @@
           .attr('text-anchor', 'middle')
           .attr('x', innerWidth / 2)
           .attr('y', innerHeight + 45)
-          .text('Training step');
+          .text('학습 스텝');
 
         gAxes.selectAll('.y-label').data([0])
           .join('text')
           .attr('class', 'y-label axis-label')
           .attr('text-anchor', 'middle')
           .attr('transform', `translate(-48,${innerHeight / 2}) rotate(-90)`)
-          .text('AIME 2025 Score (%)');
+          .text('AIME 2025 점수 (%)');
 
         // Tooltip interactions
         const bisect = d3.bisector(d => d.step).left;
@@ -402,7 +402,7 @@
           const [mx] = d3.pointer(event, gRoot.node());
           const step = xScale.invert(mx);
 
-          let tooltipHtml = `<strong>Step: ${Math.round(step)}</strong><br/>`;
+          let tooltipHtml = `<strong>스텝: ${Math.round(step)}</strong><br/>`;
 
           visibleSeries.forEach(s => {
             const idx = bisect(s.points, step);
@@ -456,10 +456,10 @@
         if (!title) {
           title = document.createElement('div');
           title.className = 'legend-title';
-          title.innerHTML = 'Overlong penalty (L<sub>cache</sub> - L<sub>max</sub>)';
+          title.innerHTML = '초과 길이 페널티 (L<sub>cache</sub> - L<sub>max</sub>)';
           legend.appendChild(title);
         } else {
-          title.innerHTML = 'Overlong penalty (L<sub>cache</sub> - L<sub>max</sub>)';
+          title.innerHTML = '초과 길이 페널티 (L<sub>cache</sub> - L<sub>max</sub>)';
         }
 
         let items = legend.querySelector('.items');
@@ -522,7 +522,7 @@
           pre.style.color = '#f44336';
           pre.style.fontSize = '12px';
           pre.style.padding = '12px';
-          pre.textContent = `Error loading data: ${err.message}`;
+          pre.textContent = `데이터 불러오기 오류: ${err.message}`;
           container.appendChild(pre);
         });
     };

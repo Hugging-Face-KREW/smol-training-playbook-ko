@@ -232,7 +232,7 @@
         .catch((err) => {
           const pre = document.createElement('pre');
           pre.style.cssText = 'color:#c00; font-size:11px; padding:12px; white-space:pre-wrap;';
-          pre.textContent = 'Error loading data:\n' + err.message;
+          pre.textContent = '데이터 불러오기 오류:\n' + err.message;
           container.appendChild(pre);
         });
 
@@ -257,6 +257,7 @@
           return ['#4e79a7', '#f28e2c'];
         };
 
+        const packingLabels = { 'No Packing': '패킹 미적용', 'Packing': '패킹 적용' };
         let colors = getColors();
         const colorScale = d3.scaleOrdinal()
           .domain(['No Packing', 'Packing'])
@@ -322,8 +323,8 @@
             .on('mouseenter', function (event, d) {
               const [mx, my] = d3.pointer(event, container);
               tipInner.innerHTML = `
-                <div class="label">${d.packing} - Batch Size ${d.batchSize}</div>
-                <div class="value">Avg. tokens: ${d.tokensRaw.toLocaleString()}</div>
+                <div class="label">${packingLabels[d.packing]} - 배치 크기 ${d.batchSize}</div>
+                <div class="value">평균 토큰 수: ${d.tokensRaw.toLocaleString()}</div>
                 <div class="value">(${d.tokens.toFixed(2)}M)</div>
               `;
               tip.style.opacity = '1';
@@ -371,7 +372,7 @@
             .attr('text-anchor', 'middle')
             .attr('x', innerWidth / 2)
             .attr('y', innerHeight + 50)
-            .text('Effective batch size');
+            .text('유효 배치 크기');
 
           gAxes.append('text')
             .attr('class', 'axis-label y-label')
@@ -379,7 +380,7 @@
             .attr('transform', 'rotate(-90)')
             .attr('x', -innerHeight / 2)
             .attr('y', -64)
-            .text('Avg. # tokens per batch (millions)');
+            .text('배치당 평균 토큰 수 (백만)');
         }
 
         // Legend
@@ -394,7 +395,7 @@
           if (!title) {
             title = document.createElement('div');
             title.className = 'legend-title';
-            title.textContent = 'Legend';
+            title.textContent = '범례';
             legend.appendChild(title);
           }
           let items = legend.querySelector('.items');
@@ -411,7 +412,7 @@
             sw.className = 'swatch';
             sw.style.background = colorScale(name);
             const txt = document.createElement('span');
-            txt.textContent = name;
+            txt.textContent = packingLabels[name];
             el.appendChild(sw);
             el.appendChild(txt);
             items.appendChild(el);

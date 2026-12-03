@@ -238,7 +238,7 @@
 
         const reasoningModes = ['/think', '/no_think'];
         const maskValues = [true, false];
-        const maskLabels = { true: 'Mask', false: 'No mask' };
+        const maskLabels = { true: '마스킹 적용', false: '마스킹 미적용' };
 
         // State
         let selectedMode = '/no_think';
@@ -349,7 +349,7 @@
             .on('mouseenter', function (event, d) {
               if (hiddenSeries.has(d.mask)) return;
               d3.select(this).attr('opacity', 0.8);
-              tipInner.innerHTML = `<strong>${d.benchmark}</strong><br/>${maskLabels[d.mask]}<br/>Score: ${d.value.toFixed(2)}%`;
+              tipInner.innerHTML = `<strong>${d.benchmark}</strong><br/>${maskLabels[d.mask]}<br/>점수: ${d.value.toFixed(2)}%`;
               tip.style.opacity = '1';
               const [mx, my] = d3.pointer(event, container);
               tip.style.transform = `translate(${mx + 12}px, ${my - 12}px)`;
@@ -377,7 +377,7 @@
             .attr('x', -innerHeight / 2)
             .attr('y', -margin.left + 16)
             .attr('text-anchor', 'middle')
-            .text('Score (%)');
+            .text('점수 (%)');
 
           // Grid
           const gridG = gAxes.selectAll('.grid').data([0]);
@@ -398,7 +398,7 @@
           if (!title) {
             title = document.createElement('div');
             title.className = 'legend-title';
-            title.textContent = 'Legend';
+            title.textContent = '범례';
             legend.appendChild(title);
           }
 
@@ -454,7 +454,7 @@
           group.className = 'control-group';
 
           const label = document.createElement('label');
-          label.textContent = 'Reasoning mode';
+          label.textContent = '추론 모드';
           label.setAttribute('for', 'mode-select-mask-turns');
 
           const select = document.createElement('select');
@@ -510,7 +510,7 @@
         pre.style.color = 'red';
         pre.style.fontSize = '12px';
         pre.style.padding = '12px';
-        pre.textContent = 'Error loading data: ' + err.message;
+        pre.textContent = '데이터 불러오기 오류: ' + err.message;
         container.appendChild(pre);
       });
     };
