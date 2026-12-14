@@ -3023,138 +3023,138 @@ Not quite. Because what people want today are assistants and coding agents, not 
 
 This is where post-training comes in. And just like with pretraining, the reality is messier than you might think.
 
-## Beyond Base Models—Post-Training in 2025
+## 베이스 모델 너머로—2025년의 사후 학습
 
 <Quote source="—Lewis Tunstall, optimistic LLM expert">
 
-Once the pre-training finishes, we should have an SFT baseline within a day.
+사전 학습만 끝나면 SFT 베이스라인은 하루 안에 나올 거예요.
 </Quote>
 
-<HtmlEmbed src="embeds/post-training-adventure.html" caption="Choose your own (post-training) adventure." />
+<HtmlEmbed src="embeds/post-training-adventure.html" caption="여러분만의 (사후 학습) 모험을 골라 보세요." />
 
 
 
-Pretraining gave us SmolLM3's raw ability, but before the GPUs have cooled down we enter the next frontier of model capabilities:  *post-training* . This includes supervised fine-tuning, reinforcement learning, model merging, and more—all designed to bridge the gap between "a model that predicts text" and "a model people can actually use." If pretraining is about brute-forcing knowledge into weights, post-training is about sculpting that raw capability into something reliable and steerable. And once again, the polished post-training papers don't capture the late-night surprises: GPU meltdowns, finicky data mixtures, or the way a seemingly minor chat template decision can ripple through downstream benchmarks. In this chapter, we'll show how we navigated the messy world of post-training to turn SmolLM3 from a strong base model into a state-of-the-art hybrid reasoner.
+사전 학습으로 SmolLM3의 기본 능력을 얻었지만, GPU가 식기도 전에 모델 능력의 다음 단계인  *사후 학습* 이 시작됩니다. 사후 학습에는 지도 학습 기반 파인튜닝, 강화 학습, 모델 병합 등이 있습니다. 모두 "텍스트를 예측하는 모델"과 "사람이 실제로 쓸 수 있는 모델" 사이의 간극을 메우기 위한 방법입니다. 사전 학습이 지식을 힘으로 가중치에 밀어 넣는 일이라면, 사후 학습은 그렇게 얻은 날것의 능력을 믿을 수 있고 원하는 대로 조종할 수 있는 형태로 다듬는 일입니다. 그리고 이번에도 잘 정리된 사후 학습 논문에는 밤늦게 겪는 뜻밖의 일들이 담기지 않습니다. GPU가 망가지기도 하고, 데이터 혼합이 까다롭게 굴기도 하고, 사소해 보이는 chat template 결정 하나가 다운스트림 벤치마크 전체로 파급되기도 합니다. 이 장에서는 어수선한 사후 학습 과정을 헤쳐 나가며 SmolLM3를 강력한 베이스 모델에서 최고 수준의 하이브리드 추론 모델로 만든 과정을 보여 드립니다.
 
-<Note title="What is a hybrid reasoning model?" emoji="📍" variant="info">
+<Note title="하이브리드 추론 모델이란?" emoji="📍" variant="info">
 
-A hybrid reasoning model operates in two distinct modes: one for concise, direct responses and another for extended step-by-step reasoning. Typically, the operating mode is set by the user in the system message. Following Qwen3, we make this explicit with lightweight commands: "/think" invokes extended reasoning, while "/no_think" enforces concise answers. This way, the user controls whether the model prioritizes depth or speed.
+하이브리드 추론 모델은 두 가지 모드로 동작합니다. 하나는 간결하게 바로 답하는 모드이고, 다른 하나는 단계별로 길게 추론하는 모드입니다. 보통은 사용자가 시스템 메시지에서 동작 모드를 정합니다. 우리는 Qwen3를 따라 간단한 명령으로 모드를 명시합니다. "/think"는 긴 추론을 실행하고, "/no_think"는 간결한 답을 강제합니다. 이렇게 하면 모델이 깊이와 속도 중 무엇을 우선할지 사용자가 정할 수 있습니다.
 </Note>
 
-### Post-Training Compass: Why → What → How
+### 사후 학습 나침반: 왜 → 무엇을 → 어떻게
 
-Just like pretraining, post-training benefits from a clear compass to avoid wasted research and engineering cycles. Here's how to frame it:
+사전 학습과 마찬가지로, 사후 학습에도 연구와 엔지니어링에 드는 시간을 낭비하지 않도록 분명한 나침반이 있으면 좋습니다. 아래처럼 정리해 보세요.
 
-1.  **Why post-train?** The three motivations for training that we outlined in the [pretraining compass](#training-compass-why--what--how) apply equally to post-training. For example, you might be exploring whether reinforcement learning can unlock new reasoning capabilities in an existing model (research), or you might need to distill a large model into a smaller one for latency reasons (production), or you may have identified a gap where no strong open model exists for a specific use case (strategic open source). The distinction is that post-training builds on existing capabilities rather than creating them from scratch. But before reaching for your GPUs, ask yourself:
-    - Do you really need to post-train? Many open-weight models now rival proprietary ones on a wide range of tasks. Some can even be run locally with quantization and modest compute. If you want a generalist assistant, an off-the-shelf model from the [Hugging Face Hub](https://huggingface.co/models) may already meet your needs.
-    - Do you have access to high-quality domain-specific data? Post-training makes most sense when you are targeting a specific task or domain where a generalist model underperforms. With the right data, you can tune the model to produce more accurate outputs for the applications you care most about.
-    - Can you measure success? Without clear evaluation criteria, you won't know if post-training really helps.
+1.  **왜 사후 학습을 할까요?** [사전 학습 나침반](#training-compass-why--what--how)에서 정리한 학습의 세 가지 동기는 사후 학습에도 똑같이 적용됩니다. 예를 들어 강화 학습으로 기존 모델에서 새로운 추론 능력을 끌어낼 수 있는지 탐구할 수도 있고(연구), 지연 시간 때문에 큰 모델을 작은 모델로 증류해야 할 수도 있고(프로덕션), 특정 용도에 쓸 만한 강력한 오픈 모델이 없다는 빈틈을 발견했을 수도 있습니다(전략적 오픈소스). 차이는 사후 학습이 능력을 처음부터 만드는 것이 아니라 이미 있는 능력 위에 쌓아 올린다는 점입니다. 하지만 GPU를 잡기 전에 스스로에게 물어보세요.
+    - 정말 사후 학습이 필요한가요? 이제 많은 오픈 웨이트 모델이 다양한 작업에서 상용 모델과 견줄 만합니다. 일부는 양자화를 거쳐 적은 연산 자원으로 로컬에서 돌릴 수도 있습니다. 범용 어시스턴트가 필요하다면 [Hugging Face Hub](https://huggingface.co/models)에 있는 기성 모델로 이미 충분할 수 있습니다.
+    - 특정 도메인의 고품질 데이터를 확보할 수 있나요? 사후 학습은 범용 모델이 잘하지 못하는 특정 작업이나 도메인을 겨냥할 때 가장 의미가 있습니다. 적절한 데이터가 있으면 여러분이 가장 중요하게 여기는 응용에서 더 정확한 출력을 내도록 모델을 조정할 수 있습니다.
+    - 성공을 측정할 수 있나요? 명확한 평가 기준이 없으면 사후 학습이 정말 도움이 되는지 알 수 없습니다.
 
-1.  **What should post-training achieve?**  This depends on your priorities. Do you want:
-    - A crisp instruction follower that rarely drifts off topic?
-    - A versatile assistant that can switch tones and roles on demand?
-    - A reasoning engine that can tackle math, code, or agentic problems?
-    - A model that can converse in multiple languages?
+1.  **사후 학습으로 무엇을 달성해야 할까요?**  우선순위에 따라 다릅니다. 어떤 모델을 원하나요?
+    - 주제에서 거의 벗어나지 않고 지시를 정확히 따르는 모델
+    - 필요에 따라 어조와 역할을 바꿀 수 있는 다재다능한 어시스턴트
+    - 수학, 코드, 에이전트 문제를 풀 수 있는 추론 엔진
+    - 여러 언어로 대화할 수 있는 모델
 
-1.  **How will you get there?**  This is where recipes matter. We'll cover:
-    -  **Supervised fine-tuning (SFT)**  to instill core capabilities
-    -  **Preference optimization (PO)**  to learn directly from human or AI preferences
-    -  **Reinforcement learning (RL)**  to refine reliability and reasoning beyond supervised data
-    -  **Data curation**  to strike the right balance between diversity and quality
-    -  **Evaluation**  to track progress and catch regressions early
+1.  **어떻게 달성할까요?**  여기서 레시피가 중요해집니다. 다음 내용을 다룹니다.
+    -  **지도 학습 기반 파인튜닝(SFT)** 으로 핵심 능력을 심습니다.
+    -  **선호 최적화(PO)** 로 사람이나 AI의 선호에서 직접 배웁니다.
+    -  **강화 학습(RL)** 으로 지도 데이터만으로는 닿지 못하는 수준까지 신뢰성과 추론 능력을 다듬습니다.
+    -  **데이터 큐레이션** 으로 다양성과 품질 사이의 균형을 맞춥니다.
+    -  **평가** 로 진행 상황을 추적하고 성능 저하를 일찍 잡아냅니다.
 
-This compass keeps the chaos of post-training grounded. The  *why*  gives direction, the  *what*  sets priorities, and the  *how* turns ambitions into a practical training loop. 
+이 나침반이 있으면 혼란스러운 사후 학습도 중심을 잃지 않습니다.  *왜* 는 방향을 정하고,  *무엇을* 은 우선순위를 정하며,  *어떻게* 는 목표를 실제 학습 루프로 바꿉니다.
 
-Let's walk through how we answered these questions for SmolLM3:
+SmolLM3에서는 이 질문들에 어떻게 답했는지 살펴보겠습니다.
 
--  **Why?** For us, the "why" was straightforward as we had a base model that needed post-training before release. At the same time, hybrid reasoning models like Qwen3 were becoming increasingly popular, yet open recipes showing how to train them were scarce. SmolLM3 gave us an opportunity to address both goals: Prepare a model for real-world use and contribute a fully open recipe to sit on the Pareto front alongside Qwen3's 1.7B and 4B models.
--  **What?**  We set out to train a hybrid reasoning model that was tailored to SmolLM3's strengths, chiefly that reasoning quality should hold up across languages other than English. And since real-world use increasingly involves tool calling and long context workflows, those became core requirements in our post-training recipe.
--  **How?** That's what you'll find out in the rest of this chapter!
+-  **왜?** 우리에게 "왜"는 간단했습니다. 출시 전에 사후 학습이 필요한 베이스 모델이 있었기 때문입니다. 동시에 Qwen3 같은 하이브리드 추론 모델이 점점 인기를 얻고 있었지만, 이런 모델을 학습하는 방법을 보여 주는 공개 레시피는 드물었습니다. SmolLM3는 두 목표를 함께 이룰 기회였습니다. 실제로 쓸 수 있는 모델을 준비하는 것, 그리고 Qwen3의 1.7B·4B 모델과 함께 Pareto front에 설 수 있는 완전 공개 레시피를 내놓는 것입니다.
+-  **무엇을?**  SmolLM3의 강점에 맞춘 하이브리드 추론 모델을 학습하기로 했습니다. 무엇보다 영어 외의 언어에서도 추론 품질이 유지되어야 했습니다. 또 실제 사용에서 도구 호출과 긴 컨텍스트 작업이 점점 늘어나고 있어서, 두 가지 모두 사후 학습 레시피의 핵심 요구 사항으로 삼았습니다.
+-  **어떻게?** 이 장의 나머지에서 알아보겠습니다!
 
-Just like with pretraining, with post-training we start with the fundamentals, evals and baselines, because every big model starts with a small ablation. But there's a key difference in how we ablate. In pretraining, "small" usually means smaller models and datasets. In post-training, "small" means smaller datasets and  *simpler*   *algorithms* . We almost never use a different base model for ablations because behavior is too model-dependent, and runs are short enough to iterate on the target model directly.
-
-<Sidenote>
-
-The main exception to this rule is when you're using an off-the-shelf base model from the Hugging Face Hub. In this case, ablating base models can make sense, since there's a world of difference between a model trained on 1T tokens and another on 10T, even if they have the same size.
-</Sidenote>
-
-Let's start with the topic many model trainers avoid until too late into a project: evals.
-
-### First Things First: Evals Before Everything Else
-
-The very first step in post-training—just like in pretraining—is to decide on the right set of evals. Since most LLMs today are used as assistants, we've found that aiming for a model that "works well" is a better goal than chasing abstract benchmarks of "intelligence" like [ARC-AGI](https://arcprize.org/arc-agi). So what does a good assistant need to do? At minimum, it should be able to:
-
-- Handle ambiguous instructions
-- Plan step by step
-- Write code
-- Call tools when appropriate
-
-These behaviors draw on a mix of reasoning, long context handling, and skills with math, code, and tool use. Models as small as or even smaller than 3B parameters can work well as assistants, though performance usually falls off steeply below 1B.
+사후 학습도 사전 학습과 마찬가지로 평가와 베이스라인이라는 기본부터 시작합니다. 모든 큰 모델은 작은 어블레이션에서 시작하기 때문입니다. 하지만 어블레이션 방식에는 중요한 차이가 있습니다. 사전 학습에서 "작다"는 보통 모델과 데이터셋이 작다는 뜻입니다. 사후 학습에서 "작다"는 데이터셋이 작고  *알고리즘이*   *단순하다* 는 뜻입니다. 어블레이션에 다른 베이스 모델을 쓰는 일은 거의 없습니다. 모델에 따라 동작이 너무 달라지고, 실행 시간이 짧아서 목표 모델로 바로 반복 실험할 수 있기 때문입니다.
 
 <Sidenote>
 
-It remains an interesting yet open question whether tiny models can use tool calling to offset their limited capacity and thus act as viable assistants. See the models from [LiquidAI](https://huggingface.co/LiquidAI/LFM2-1.2B-Tool) for recent work in this direction.
+이 규칙의 주요 예외는 Hugging Face Hub의 기성 베이스 모델을 쓰는 경우입니다. 이때는 베이스 모델을 놓고 어블레이션을 하는 것이 합리적일 수 있습니다. 크기가 같더라도 1T 토큰으로 학습한 모델과 10T 토큰으로 학습한 모델은 천지 차이이기 때문입니다.
 </Sidenote>
 
-At Hugging Face, we use a layered eval suite, echoing the pretraining principles (monotonicity, low noise, above-random signal, ranking consistency) that we detailed in the [ablations section](#every-big-model-starts-with-a-small-ablation). 
+많은 모델 학습자가 프로젝트 막바지까지 미루는 주제인 평가부터 시작해 보겠습니다.
 
-<Note title="Keep your evals current" emoji="📍" variant="info">
+### 무엇보다 먼저 평가부터
 
-The list of evals to consider is continuously evolving as models improve. The ones discussed here reflect our focus in mid-2025. See the <a href="https://github.com/huggingface/evaluation-guidebook/blob/main/yearly_dives/2025-evaluations-for-useful-models.md">LLM [Evaluation Guidebook](https://github.com/huggingface/evaluation-guidebook/blob/main/yearly_dives/2025-evaluations-for-useful-models.md)</a> for a comprehensive overview of post-training evals.
+사후 학습의 첫 단계는 사전 학습과 마찬가지로 적절한 평가 세트를 정하는 일입니다. 오늘날 LLM은 대부분 어시스턴트로 쓰이기 때문에, [ARC-AGI](https://arcprize.org/arc-agi) 같은 추상적인 "지능" 벤치마크를 좇기보다 "잘 작동하는" 모델을 목표로 삼는 편이 낫다는 것을 알게 되었습니다. 그렇다면 좋은 어시스턴트는 무엇을 할 수 있어야 할까요? 최소한 다음은 할 수 있어야 합니다.
+
+- 모호한 지시 처리하기
+- 단계별로 계획하기
+- 코드 작성하기
+- 적절할 때 도구 호출하기
+
+이런 행동에는 추론 능력, 긴 컨텍스트 처리, 수학·코드·도구 사용 능력이 함께 필요합니다. 3B 파라미터 이하의 작은 모델도 어시스턴트로 잘 작동할 수 있지만, 1B 아래로 내려가면 보통 성능이 급격히 떨어집니다.
+
+<Sidenote>
+
+아주 작은 모델이 도구 호출로 부족한 용량을 보완해 쓸 만한 어시스턴트가 될 수 있는지는 흥미롭지만 아직 열린 질문입니다. 이 방향의 최근 연구로는 [LiquidAI](https://huggingface.co/LiquidAI/LFM2-1.2B-Tool)의 모델을 참고하세요.
+</Sidenote>
+
+Hugging Face에서는 여러 층으로 구성한 평가 세트를 사용합니다. [어블레이션 섹션](#every-big-model-starts-with-a-small-ablation)에서 자세히 다룬 사전 학습 평가의 원칙(단조성, 낮은 노이즈, 무작위 수준을 넘는 신호, 순위 일관성)을 그대로 따릅니다.
+
+<Note title="평가 목록은 최신으로 유지하세요" emoji="📍" variant="info">
+
+모델이 발전하면서 고려할 평가 목록도 계속 바뀝니다. 여기서 다루는 평가는 2025년 중반 우리가 중점을 둔 것들입니다. 사후 학습 평가를 폭넓게 정리한 자료로는 <a href="https://github.com/huggingface/evaluation-guidebook/blob/main/yearly_dives/2025-evaluations-for-useful-models.md">LLM [Evaluation Guidebook](https://github.com/huggingface/evaluation-guidebook/blob/main/yearly_dives/2025-evaluations-for-useful-models.md)</a>을 참고하세요.
 </Note>
 
-There are many ways one can evaluate a post-trained model. These include: 
+사후 학습한 모델을 평가하는 방법은 여러 가지입니다.
 
-1.  **Capability evals.** This class of evals targets fundamental skills: 
-    -  **Knowledge:**  We currently use GPQA Diamond [@gpqa] as the main eval for scientific knowledge. This benchmark consists of graduate-level, multiple-choice questions.  For small models, it's far from saturated and gives better signal than MMLU and friends, while being much faster to run. Another good test of factuality is SimpleQA [[@simpleqa](https://huggingface.co/papers/2411.04368)], although small models tend to struggle significantly on this benchmark due to their limited knowledge.
-    -  **Math:**  To measure mathematical ability, most models today are evaluated on the latest version of AIME (currently the 2025 version). MATH-500 [[@openaiprm](https://arxiv.org/abs/2305.20050)] remains a useful sanity test for small models, but it's largely saturated by reasoning models. For a more comprehensive set of math evals, we recommend those from [MathArena](https://matharena.ai/).
-    -  **Code:**  We use the latest version of [LiveCodeBench](https://livecodebench.github.io/leaderboard.html) to track coding competency. Although targeted toward competitive programming problems, we've found that improvements on LiveCodeBench do translate into better coding models, albeit limited to Python. [SWE-bench Verified](https://openai.com/index/introducing-swe-bench-verified/) is a more sophisticated measure of coding skill, but it tends to be too hard for small models and thus is not one we usually consider.
-    -  **Multilinguality:** Unfortunately, there are not many options when it comes to testing the multilingual capabilities of models. We currently rely on Global MMLU [[@globalmmlu](https://arxiv.org/abs/2412.03304)] to target the main languages our models should perform well in, with MGSM [[@mgsm](/2421384ebcac800cb22cdf0bb34c69f7)] included as a test of multilingual mathematical ability.
+1.  **능력 평가.** 기본 기술을 겨냥하는 평가입니다.
+    -  **지식:**  현재 과학 지식을 평가하는 주된 평가로 GPQA Diamond [@gpqa]를 사용합니다. 대학원 수준의 객관식 문제로 구성된 벤치마크입니다.  작은 모델에게는 아직 포화되지 않아서 MMLU 같은 벤치마크보다 더 좋은 신호를 주고, 실행도 훨씬 빠릅니다. 사실성을 확인하는 또 다른 좋은 테스트로 SimpleQA [[@simpleqa](https://huggingface.co/papers/2411.04368)]가 있지만, 작은 모델은 지식이 부족해서 이 벤치마크를 무척 어려워하는 편입니다.
+    -  **수학:**  오늘날 대부분의 모델은 수학 능력을 측정하기 위해 최신 버전의 AIME(현재 2025년 버전)로 평가합니다. MATH-500 [[@openaiprm](https://arxiv.org/abs/2305.20050)]은 작은 모델의 기본 점검용으로 여전히 쓸 만하지만, 추론 모델에게는 대부분 포화되었습니다. 더 포괄적인 수학 평가로는 [MathArena](https://matharena.ai/)의 평가를 추천합니다.
+    -  **코드:**  코딩 능력은 최신 버전의 [LiveCodeBench](https://livecodebench.github.io/leaderboard.html)로 추적합니다. 경시 프로그래밍 문제를 겨냥한 벤치마크이지만, LiveCodeBench 점수가 오르면 실제로 더 좋은 코딩 모델이 된다는 것을 확인했습니다. 다만 Python에 한정됩니다. [SWE-bench Verified](https://openai.com/index/introducing-swe-bench-verified/)는 코딩 능력을 더 정교하게 측정하지만, 작은 모델에게는 너무 어려운 편이라 보통 고려하지 않습니다.
+    -  **다국어:** 아쉽게도 모델의 다국어 능력을 테스트할 선택지는 많지 않습니다. 현재는 우리 모델이 잘해야 하는 주요 언어를 겨냥해 Global MMLU [[@globalmmlu](https://arxiv.org/abs/2412.03304)]를 사용하고, 다국어 수학 능력 테스트로 MGSM [[@mgsm](/2421384ebcac800cb22cdf0bb34c69f7)]을 함께 씁니다.
 
-1.  **Integrated task evals.** These evals test capabilities that are similar to those we were looking to ship: 
-    -  **Long context use:**  The most commonly used test for long context retrieval is Needle in a Haystack (NIAH) [[@niah](https://github.com/gkamradt/LLMTest_NeedleInAHaystack)], where a random fact ("needle") is placed in somewhere within a long document ("haystack") and the model has to retrieve it. However, this benchmark is too superficial to discriminate long context understanding, so the community has developed more comprehensive evals, like RULER [[@ruler](https://arxiv.org/abs/2404.06654)] and HELMET [[@helmet](https://arxiv.org/abs/2410.02694)]. More recently, OpenAI has released the [MRCR](https://huggingface.co/datasets/openai/mrcr) and [GraphWalks](https://huggingface.co/datasets/openai/graphwalks) benchmarks, which extend the difficulty of long context evals.
-
-<Sidenote>
-
-See also this <a href="https://nrehiew.github.io/blog/long_context/">excellent [blog post](https://nrehiew.github.io/blog/long_context/)</a> on the limitations of long-context evals and how to design realistic ones.
-</Sidenote>
-
-    -  **Instruction**following:**  IFEval [[@ifeval](https://arxiv.org/abs/2311.07911)] is currently the most popular eval to measure instruction following; it uses automatic scoring against "verifiable instructions." IFBench [[@ifbench](https://arxiv.org/abs/2507.02833)] is an extension from Ai2 that includes a more diverse set of constraints than IFEval and mitigates some benchmaxxing[^f1] that has occurred in recent model releases. For multi-turn instruction following, we recommend Multi-IF [[@multiif](https://arxiv.org/abs/2410.15553)] or MultiChallenge [[@multichallenge](https://arxiv.org/abs/2501.17399)].
-    -  **Alignment:** Measuring how well models align to user intent is typically done by human annotators or through public leaderboards like [LMArena](https://lmarena.ai/). This is because qualities such as free-form generation, style, and overall helpfulness are difficult to measure quantitatively with automated metrics. However, it's very expensive to run these evaluations, which is why the community has resorted to using LLMs as a proxy for human preferences. The most popular benchmarks of this flavor include AlpacaEval [[@alpacaeval](https://arxiv.org/abs/2404.04475)], ArenaHard [[@arenahard](https://arxiv.org/abs/2406.11939)], and MixEval [[@mixeval](https://arxiv.org/abs/2406.06565)], with the latter having the strongest correlation with human Elo ratings on LMArena.
-    -  **Tool calling:**  The [Berkeley Function Calling Leaderboard (BFCL)](https://gorilla.cs.berkeley.edu/leaderboard.html) provides a comprehensive test of tool calling, albeit one that is often saturated quite quickly. TAU-Bench [[@taubench](https://arxiv.org/abs/2506.07982)], which provides a test of a model's ability to use tools and resolve user problems in simulated customer service settings, has also become a popular benchmark to report on.
-
-1.  **Overfitting prevention evals.**  To test whether our models are overfitting to a specific skill, we include some robustness or adaptability evals in our set, like GSMPlus [[@gsmplus](https://arxiv.org/abs/2402.19255)], which perturbs problems from GSM8k [[@gsm8k](https://arxiv.org/abs/2110.14168)] to test whether models can still solve problems of similar difficulty.  
-1.  **Internal evals**.**  Although public benchmarks can provide some useful signal during model development, they are no substitute for implementing your own internal evals to target specific capabilities, or asking internal experts to interact with your model. For example, for SmolLM3 we needed a benchmark to evaluate whether the model was capable of multi-turn reasoning, so we implemented a variant of Multi-IF to measure this. 
+1.  **통합 작업 평가.** 우리가 출시하려는 기능과 비슷한 능력을 테스트하는 평가입니다.
+    -  **긴 컨텍스트 활용:**  긴 컨텍스트 검색 능력을 테스트할 때 가장 흔히 쓰는 것은 Needle in a Haystack(NIAH) [[@niah](https://github.com/gkamradt/LLMTest_NeedleInAHaystack)]입니다. 긴 문서("건초 더미") 어딘가에 무작위 사실("바늘")을 넣고 모델이 그 사실을 찾아내야 하는 테스트입니다. 하지만 이 벤치마크는 너무 피상적이어서 긴 컨텍스트 이해력을 구별하지 못합니다. 그래서 커뮤니티는 RULER [[@ruler](https://arxiv.org/abs/2404.06654)]와 HELMET [[@helmet](https://arxiv.org/abs/2410.02694)] 같은 더 포괄적인 평가를 만들었습니다. 최근에는 OpenAI가 [MRCR](https://huggingface.co/datasets/openai/mrcr)과 [GraphWalks](https://huggingface.co/datasets/openai/graphwalks) 벤치마크를 공개해 긴 컨텍스트 평가의 난도를 더 높였습니다.
 
 <Sidenote>
 
-This is especially true if you are building an AI product. See Hamel Husain's wonderful <a href="https://hamel.dev/blog/posts/evals/">[blog post](https://decodingml.substack.com/?utm_source=navbar&utm_medium=web)</a> for specific advice on this topic.
+긴 컨텍스트 평가의 한계와 현실적인 평가를 설계하는 방법을 다룬 <a href="https://nrehiew.github.io/blog/long_context/">훌륭한 [블로그 글](https://nrehiew.github.io/blog/long_context/)</a>도 참고하세요.
 </Sidenote>
 
-1.  **Vibe evals and arenas.** Similarly, we have found that "vibe testing" intermediate checkpoints (aka interacting with the model) is essential for uncovering subtle quirks in model behavior that are not captured by eval scores. As we discuss later, vibe testing uncovered a bug in our data processing code where all system messages were deleted from the corpus! This is also something that can be done at scale to measure human preference, like on the popular LMArena. However, crowdsourced human evaluation tends to be brittle (favoring sycophancy and flowery speech over actual usefulness), so it's important to see it as a low-signal feedback. 
+    -  **지시**따르기:**  IFEval [[@ifeval](https://arxiv.org/abs/2311.07911)]은 현재 지시 따르기 능력을 측정하는 데 가장 널리 쓰이는 평가로, "검증 가능한 지시"를 기준으로 자동 채점합니다. IFBench [[@ifbench](https://arxiv.org/abs/2507.02833)]는 Ai2가 IFEval을 확장한 벤치마크로, IFEval보다 더 다양한 제약을 포함하고 최근 모델 출시에서 나타난 일부 benchmaxxing[^f1]을 완화합니다. 멀티턴 지시 따르기에는 Multi-IF [[@multiif](https://arxiv.org/abs/2410.15553)]나 MultiChallenge [[@multichallenge](https://arxiv.org/abs/2501.17399)]를 추천합니다.
+    -  **정렬:** 모델이 사용자의 의도에 얼마나 잘 맞춰져 있는지는 보통 사람 평가자나 [LMArena](https://lmarena.ai/) 같은 공개 리더보드로 측정합니다. 자유 형식 생성, 문체, 전반적인 유용성 같은 특성은 자동 지표로 정량화하기 어렵기 때문입니다. 하지만 이런 평가는 비용이 매우 커서, 커뮤니티는 사람의 선호를 대신하는 지표로 LLM을 사용하게 되었습니다. 이런 종류에서 가장 많이 쓰이는 벤치마크는 AlpacaEval [[@alpacaeval](https://arxiv.org/abs/2404.04475)], ArenaHard [[@arenahard](https://arxiv.org/abs/2406.11939)], MixEval [[@mixeval](https://arxiv.org/abs/2406.06565)]이며, 이 중 MixEval이 LMArena의 사람 Elo 점수와 가장 강한 상관관계를 보입니다.
+    -  **도구 호출:**  [Berkeley Function Calling Leaderboard(BFCL)](https://gorilla.cs.berkeley.edu/leaderboard.html)는 도구 호출을 포괄적으로 테스트합니다. 다만 꽤 빨리 포화되는 경우가 많습니다. 시뮬레이션한 고객 서비스 환경에서 모델이 도구를 써서 사용자 문제를 해결하는 능력을 테스트하는 TAU-Bench [[@taubench](https://arxiv.org/abs/2506.07982)]도 많이 보고되는 벤치마크가 되었습니다.
 
-<Note title="Decontaminate your training data" emoji="☝️" variant="danger">
+1.  **오버피팅 방지 평가.**  모델이 특정 기술에 오버피팅되고 있는지 확인하기 위해, GSMPlus [[@gsmplus](https://arxiv.org/abs/2402.19255)] 같은 강건성·적응력 평가를 평가 세트에 넣습니다. GSMPlus는 GSM8k [[@gsm8k](https://arxiv.org/abs/2110.14168)]의 문제를 변형해 모델이 비슷한 난도의 문제를 여전히 풀 수 있는지 테스트합니다.
+1.  **내부 평가**.**  공개 벤치마크도 모델 개발 중에 쓸 만한 신호를 주지만, 특정 능력을 겨냥한 내부 평가를 직접 구현하거나 내부 전문가에게 모델을 써 보게 하는 일을 대신하지는 못합니다. 예를 들어 SmolLM3에서는 모델이 멀티턴 추론을 할 수 있는지 평가할 벤치마크가 필요해서, 이를 측정하는 Multi-IF 변형을 구현했습니다.
 
-One risk with relying on public benchmarks is that models can easily overfit to them, especially when synthetic data is used to generate prompts and responses that are similar to the target benchmarks. For this reason, it is essential to decontaminate your training data against the evals you will use to guide model development. You can do this with  *n* -gram matching using scripts like those in <a href="https://github.com/huggingface/open-r1/blob/main/scripts/decontaminate.py">Open-R1</a>.
+<Sidenote>
+
+AI 제품을 만든다면 더욱 그렇습니다. 이 주제에 관한 구체적인 조언은 Hamel Husain의 <a href="https://hamel.dev/blog/posts/evals/">[멋진 블로그 글](https://decodingml.substack.com/?utm_source=navbar&utm_medium=web)</a>을 참고하세요.
+</Sidenote>
+
+1.  **vibe eval와 아레나.** 마찬가지로 중간 체크포인트를 "vibe test"하는 것, 즉 모델과 직접 대화해 보는 것은 평가 점수에 드러나지 않는 모델 행동의 미묘한 특이점을 찾는 데 꼭 필요했습니다. 뒤에서 다루겠지만, vibe test 덕분에 데이터 처리 코드에서 코퍼스의 시스템 메시지가 모두 삭제되는 버그를 발견했습니다! vibe test는 인기 있는 LMArena처럼 대규모로 진행해 사람의 선호를 측정할 수도 있습니다. 하지만 크라우드소싱한 사람 평가는 불안정한 편입니다(실제 유용성보다 아첨이나 화려한 말투를 선호합니다). 그래서 신호가 약한 피드백으로 보는 것이 중요합니다.
+
+<Note title="학습 데이터에서 평가 데이터를 제거하세요" emoji="☝️" variant="danger">
+
+공개 벤치마크에 의존할 때의 위험 중 하나는 모델이 벤치마크에 쉽게 오버피팅될 수 있다는 점입니다. 특히 목표 벤치마크와 비슷한 프롬프트와 응답을 합성 데이터로 생성할 때 그렇습니다. 그래서 모델 개발의 기준으로 삼을 평가에 대해 학습 데이터의 오염을 제거하는 것이 꼭 필요합니다. <a href="https://github.com/huggingface/open-r1/blob/main/scripts/decontaminate.py">Open-R1</a>에 있는 것과 같은 스크립트를 사용해  *n* -gram 매칭으로 제거할 수 있습니다.
 </Note>
 
-For SmolLM3, we wanted a hybrid reasoning model that could reliably follow instructions and reason well in popular domains like mathematics and code. We also wanted to ensure we preserved the base model's capabilities of multilinguality and long context retrieval.
+SmolLM3에서 우리가 원한 것은 지시를 안정적으로 따르고 수학, 코드 같은 주요 도메인에서 추론을 잘하는 하이브리드 추론 모델이었습니다. 또 베이스 모델이 가진 다국어 능력과 긴 컨텍스트 검색 능력도 지키고 싶었습니다.
 
-This led us to the following set of evals:
+그래서 다음과 같은 평가 세트를 꾸렸습니다.
 
-| Benchmark | Category | Number of Prompts | Metric |
+| 벤치마크 | 분류 | 프롬프트 수 | 지표 |
 | --- | --- | --- | --- |
-| AIME25 | Competitive mathematics | 30 | `avg@64` |
-| LiveCodeBench v4 (v5 for final release) | Competitive programming | 100 (268) | `avg@16` |
-| GPQA Diamond | Graduate-level reasoning | 198 | `avg@8` |
-| IFEval | Instruction following | 541 | Accuracy |
-| MixEval Hard | Alignment | 1000 | Accuracy |
-| BFCL v3 | Tool use | 4441 | Mixed |
-| Global MMLU (lite for validation) | Multilingual Q&A | 590,000 (6,400) | Accuracy |
-| GSMPlus (mini for validation) | Robustness | 10,000 (2,400) | Accuracy |
-| RULER | Long context | 6,500 | Accuracy |
+| AIME25 | 경시 수학 | 30 | `avg@64` |
+| LiveCodeBench v4 (최종 출시에는 v5) | 경시 프로그래밍 | 100 (268) | `avg@16` |
+| GPQA Diamond | 대학원 수준 추론 | 198 | `avg@8` |
+| IFEval | 지시 따르기 | 541 | 정확도 |
+| MixEval Hard | 정렬 | 1000 | 정확도 |
+| BFCL v3 | 도구 사용 | 4441 | 혼합 |
+| Global MMLU (검증용은 lite) | 다국어 Q&A | 590,000 (6,400) | 정확도 |
+| GSMPlus (검증용은 mini) | 강건성 | 10,000 (2,400) | 정확도 |
+| RULER | 긴 컨텍스트 | 6,500 | 정확도 |
 
-Let's look at a few example questions to get a concrete sense of what these evaluations actually test.
+이 평가들이 실제로 무엇을 테스트하는지 구체적으로 감을 잡기 위해 예시 문제를 몇 개 살펴보겠습니다.
 
 <iframe
   src="https://huggingface.co/datasets/HuggingFaceTB/post-training-benchmarks-viewer/embed/viewer/aime25/test"
@@ -3164,36 +3164,36 @@ Let's look at a few example questions to get a concrete sense of what these eval
 ></iframe>
 
 
-You can browse through the examples in the [interactive viewer](https://huggingface.co/datasets/HuggingFaceTB/post-training-benchmarks-viewer/embed/viewer) to see the types of questions in each benchmark. Notice how the diversity of domains ensures we're testing different aspects of model capability throughout our ablations.
+[인터랙티브 뷰어](https://huggingface.co/datasets/HuggingFaceTB/post-training-benchmarks-viewer/embed/viewer)에서 예시를 둘러보며 벤치마크별 문제 유형을 확인할 수 있습니다. 도메인이 다양한 덕분에 어블레이션 내내 모델 능력의 여러 측면을 테스트할 수 있다는 점에 주목하세요.
 
-For the 3B model scale we were working with, we felt these evals, which would run faster than training itself, would give us actionable signal and confidence that any improvements were real and not just noise from sampling. We also tracked our pretraining evals (see the [ablation section](#every-big-model-starts-with-a-small-ablation) for a full list) to make sure we weren't regressing too much on the base model performance.
+우리가 다룬 3B 모델 규모에서는 이 평가들이 학습보다 빨리 돌아가서, 실행 가능한 신호를 주고 개선이 샘플링 노이즈가 아니라 진짜라는 확신을 줄 것이라고 판단했습니다. 또 베이스 모델 성능이 너무 많이 떨어지지 않았는지 확인하려고 사전 학습 평가도 함께 추적했습니다(전체 목록은 [어블레이션 섹션](#every-big-model-starts-with-a-small-ablation) 참고).
 
-<Note title="Prioritize your evals" emoji="☝️" variant="danger">
+<Note title="평가를 우선순위에 두세요" emoji="☝️" variant="danger">
 
-The story above suggests that we got together as a team, converged on the set of evals, and had them ready to go before we started training. The reality was far messier: We had a tight deadline and rushed ahead with model training before many of the above evals were implemented (e.g., RULER was not available until a few days before the model release 🙈). In hindsight, this was a mistake; we should have discussed with the pretraining team which core evals should be preserved across post-training and prioritized implementing them long before the base model was finished training. In other words, prioritize your evals before all else!
+위 이야기만 보면 팀이 모여 평가 세트를 합의하고, 학습을 시작하기 전에 모두 준비해 둔 것처럼 들립니다. 현실은 훨씬 어수선했습니다. 마감이 촉박해서 위 평가 중 상당수를 구현하기 전에 모델 학습부터 서둘러 시작했습니다(예를 들어 RULER는 모델 출시 며칠 전에야 쓸 수 있었습니다 🙈). 돌이켜 보면 실수였습니다. 사후 학습 내내 지켜야 할 핵심 평가가 무엇인지 사전 학습 팀과 논의하고, 베이스 모델 학습이 끝나기 훨씬 전에 그 평가를 우선해서 구현했어야 했습니다. 즉, 무엇보다 평가를 우선순위에 두세요!
 </Note>
 
-#### Rules of Engagement
+#### 지켜야 할 원칙
 
-Let's summarize this section with a few lessons we've learned the hard way, through evaluating thousands of models:
+수천 개의 모델을 평가하며 어렵게 배운 몇 가지 교훈으로 이 섹션을 정리해 보겠습니다.
 
-- Use  **small subsets**  to accelerate evals during model development. For example, LiveCodeBench v4 is highly correlated with v5 but runs in half the time. Alternatively, use methods like those from tinyBenchmarks [[@tinybenchmarks](https://arxiv.org/abs/2402.14992)], which seek to find the smallest subset of prompts that reliably match the full evaluation.
-- For  **reasoning models** , strip the chain of thought from the  **scored**  output. This eliminates false positives and also directly impacts benchmarks like IFEval which penalize responses that violate constraints like "write a poem in under 50 words."
-- If an eval uses LLM judges,  **pin the judge and version**  for apples-to-apples comparisons over time. Even better, use an open-weight model so that the eval is reproducible even if a provider deprecates the judge model.
-- Be wary of  **contamination**  in the base models. For example, most models released before AIME 2025 performed substantially worse on that than on AIME 2024, suggesting some benchmaxxing was at play.
-- If possible, treat anything used during ablations as  **validation** , not  **test.** This means keeping a set of held-out benchmarks for the final model reports, similar to the Tulu 3 evaluation framework [[@tulu3](https://arxiv.org/abs/2411.15124)].
-- Always include a small set of  **"vibe evals"**  on your own data and tasks to catch overfitting to public suites.
-- For evals with a small number of problems (typically less than ~2k), sample  *`k`*  times and report the  `avg@`  *`k`*  accuracy. This is important to mitigate noise, which can lead to incorrect decisions during development.
-- When implementing a new eval, make sure you can  **replicate the published results**  of a few models (within some error). Failing to do this can lead to wasting a lot of time later if you need to fix the implementation and reevaluate many checkpoints.
-- When in doubt, always  **go back to the evaluation data** , and inspect what you are prompting your models with.
+- 모델 개발 중에는  **작은 부분 집합** 으로 평가를 빠르게 돌리세요. 예를 들어 LiveCodeBench v4는 v5와 상관관계가 높지만 실행 시간은 절반입니다. tinyBenchmarks [[@tinybenchmarks](https://arxiv.org/abs/2402.14992)]처럼 전체 평가와 안정적으로 일치하는 가장 작은 프롬프트 부분 집합을 찾는 방법을 쓸 수도 있습니다.
+-  **추론 모델** 은  **채점하는**  출력에서 chain of thought을 제거하세요. 거짓 양성이 사라지고, "50단어 이내로 시를 써라" 같은 제약을 어긴 응답에 감점을 주는 IFEval 같은 벤치마크에도 직접 영향을 줍니다.
+- LLM judge를 쓰는 평가라면 시간에 따라 같은 조건에서 비교할 수 있도록  **judge와 버전을 고정** 하세요. 더 좋은 방법은 오픈 웨이트 모델을 쓰는 것입니다. 그러면 제공 업체가 judge 모델 지원을 중단해도 평가를 재현할 수 있습니다.
+- 베이스 모델의  **오염** 을 경계하세요. 예를 들어 AIME 2025 이전에 출시된 모델 대부분이 AIME 2024보다 AIME 2025에서 성능이 크게 낮았습니다. 어느 정도 benchmaxxing이 있었다는 뜻입니다.
+- 가능하다면 어블레이션에 쓴 평가는 모두  **테스트** 가 아니라  **검증** 으로 다루세요.  즉, Tulu 3 평가 프레임워크 [[@tulu3](https://arxiv.org/abs/2411.15124)]처럼 최종 모델 보고용으로 따로 남겨 둔 벤치마크 세트를 두는 것입니다.
+- 공개 평가 세트에 오버피팅되는 것을 잡아내기 위해, 여러분의 데이터와 작업으로 만든 작은  **"vibe eval"** 세트를 항상 포함하세요.
+- 문제 수가 적은 평가(보통 약 2천 개 미만)는  *`k`* 번 샘플링해서  `avg@`  *`k`*  정확도를 보고하세요. 개발 중에 잘못된 결정으로 이어질 수 있는 노이즈를 줄이는 데 중요합니다.
+- 새 평가를 구현할 때는 몇몇 모델의  **공개된 결과를 재현** 할 수 있는지(어느 정도 오차 안에서) 확인하세요. 재현하지 못하면, 나중에 구현을 고치고 많은 체크포인트를 다시 평가해야 할 때 많은 시간을 낭비할 수 있습니다.
+- 의심스러울 때는 언제나  **평가 데이터로 돌아가** 모델에 어떤 프롬프트를 넣고 있는지 확인하세요.
 
-With the evals in hand, it's time to train some models! But before doing that, we need to pick a post-training framework.
+평가를 마련했으니 이제 모델을 학습할 차례입니다! 하지만 그 전에 사후 학습 프레임워크를 골라야 합니다.
 
-### Tools of the Trade
+### 작업 도구
 
-Behind every post-training recipe lies a toolbox of frameworks and libraries that enable large-scale experimentation. Each frameworks brings its own set of supported algorithms, fine-tuning methods, and scalability features. The following table summarizes the main areas of support, from supervised fine-tuning to preference optimization and reinforcement learning:
+모든 사후 학습 레시피 뒤에는 대규모 실험을 가능하게 하는 프레임워크와 라이브러리가 있습니다. 프레임워크마다 지원하는 알고리즘, 파인튜닝 방법, 확장성 기능이 다릅니다. 아래 표는 지도 학습 기반 파인튜닝부터 선호 최적화, 강화 학습까지 주요 지원 영역을 정리한 것입니다.
 
-| Framework | SFT | PO | RL | Multi-modal | FullFT | LoRA | Distributed |
+| 프레임워크 | SFT | PO | RL | 멀티모달 | FullFT | LoRA | 분산 학습 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | [ **TRL** ](https://github.com/huggingface/trl) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [ **Axolotl** ](https://github.com/axolotl-ai-cloud/axolotl) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
@@ -3207,93 +3207,93 @@ Behind every post-training recipe lies a toolbox of frameworks and libraries tha
 | [ **NemoRL** ](https://github.com/NVIDIA-NeMo/RL) | ✅ | ✅ | ✅ | ❌ | ✅ | ❌ | ✅ |
 | [ **OpenRLHF** ](https://github.com/OpenRLHF/OpenRLHF) | ✅ | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ |
 
-Here,  *FullFT*  refers to  **full fine-tuning** , where all model parameters are updated during training.  *LoRA*  stands for  **Low-Rank Adaptation** , a parameter-efficient approach that updates only small low-rank matrices while keeping the base model frozen.  *Multi-modal*  refers to whether support for training on modalities beyond text (e.g., images) is supported, and  *Distributed*  indicates whether training models on more than one GPU is possible.
+여기서  *FullFT* 는 학습 중에 모델 파라미터를 모두 업데이트하는  **full fine-tuning** 을 뜻합니다.  *LoRA* 는  **Low-Rank Adaptation** 의 약자로, 베이스 모델은 고정한 채 작은 저랭크 행렬만 업데이트하는 파라미터 효율적인 방법입니다.  *멀티모달* 은 텍스트 외의 모달리티(예: 이미지) 학습을 지원하는지를,  *분산 학습* 은 GPU 여러 개로 모델을 학습할 수 있는지를 나타냅니다.
 
-At Hugging Face, we develop and maintain TRL, so it's our framework of choice and the one we used to post-train SmolLM3. 
+Hugging Face에서는 TRL을 직접 개발하고 유지 관리합니다. 그래서 TRL이 우리가 주로 쓰는 프레임워크이고, SmolLM3의 사후 학습에도 TRL을 사용했습니다.
 
-<Note title="Fork your frameworks" emoji="📍" variant="info">
+<Note title="프레임워크를 포크하세요" emoji="📍" variant="info">
 
-Given the fast-moving pace of the field, we've found it quite effective to run our experiments on an internal fork of TRL. This allows us to add new features very quickly, which are later upstreamed to the main library. If you're comfortable working with your framework's internals, adopting a similar workflow can be a powerful approach for rapid iteration.
+이 분야는 워낙 빠르게 움직이기 때문에, TRL의 내부 포크에서 실험을 돌리는 방식이 꽤 효과적이었습니다. 덕분에 새 기능을 매우 빠르게 추가할 수 있고, 나중에 본 라이브러리에 반영합니다. 사용하는 프레임워크의 내부를 다루는 데 익숙하다면, 비슷한 작업 방식을 도입해 빠르게 반복 실험하는 것도 좋은 방법입니다.
 </Note>
 
-#### Why Bother with Frameworks at All?
+#### 굳이 프레임워크를 써야 할까요?
 
-There is a class of researchers that love to bemoan the use of training frameworks and argue that you should implement everything from scratch, all the time. The implicit claim here is that "real" understanding only comes from reimplementing every RL algorithm, manually coding every distributed training primitive, or hacking together a one-off eval harness.
+학습 프레임워크를 쓰는 것을 한탄하며 언제나 모든 것을 처음부터 구현해야 한다고 주장하는 연구자들이 있습니다. 그 밑에 깔린 주장은 "진짜" 이해는 모든 RL 알고리즘을 다시 구현하고, 모든 분산 학습 기본 요소를 손으로 코딩하고, 일회용 평가 도구를 직접 엮어 봐야만 얻을 수 있다는 것입니다.
 
-But this position ignores the reality of modern research and production. Take RL, for example. Algorithms like PPO and GRPO are notoriously tricky to implement correctly [[@ndetailsrlhf](https://arxiv.org/abs/2403.17031)], and tiny mistakes in normalization or Kullback–Leibler (KL) penalties can lead to days of wasted compute and effort.
+하지만 이런 입장은 현대 연구와 프로덕션의 현실을 무시합니다. RL을 예로 들어 보겠습니다. PPO와 GRPO 같은 알고리즘은 올바르게 구현하기 까다롭기로 악명이 높습니다 [[@ndetailsrlhf](https://arxiv.org/abs/2403.17031)]. 정규화나 Kullback–Leibler(KL) 페널티에서 작은 실수 하나만 있어도 며칠 치 연산과 노력이 낭비될 수 있습니다.
 
-Similarly, although it may be tempting to write a single-file implementation of some algorithm, can that same script scale from 1B to 100B+ parameters?
+마찬가지로 어떤 알고리즘을 파일 하나로 구현하고 싶은 마음이 들 수 있습니다. 하지만 그 스크립트가 1B에서 100B+ 파라미터까지 그대로 확장될 수 있을까요?
 
-Frameworks exist precisely because the basics are already well understood, and endlessly reinventing them is a poor use of time. That's not to say there's no value in low-level tinkering. Implementing PPO from scratch once is an excellent learning exercise. Writing a toy transformer without a framework teaches you how attention really works. But in most cases, you're better off just picking a framework you like and hacking it for your purposes.
+프레임워크가 있는 이유는 바로 기본 요소가 이미 잘 알려져 있고, 기본 요소를 끝없이 다시 만드는 일은 시간 낭비이기 때문입니다. 그렇다고 저수준에서 이것저것 만져 보는 일이 가치 없다는 말은 아닙니다. PPO를 처음부터 한 번 구현해 보는 것은 훌륭한 학습 경험입니다. 프레임워크 없이 장난감 트랜스포머를 작성해 보면 어텐션이 실제로 어떻게 동작하는지 배울 수 있습니다. 하지만 대부분의 경우에는 마음에 드는 프레임워크를 골라 목적에 맞게 고쳐 쓰는 편이 낫습니다.
 
-With that rant out of the way, let's take a look at where we often start our training runs.
+불평은 이쯤 하고, 우리가 학습을 주로 어디서 시작하는지 살펴보겠습니다.
 
-### Why (Almost) Every Post-Training Pipeline Starts with SFT
+### 거의 모든 사후 학습 파이프라인이 SFT로 시작하는 이유
 
-If you spend any time on X these days, you probably think reinforcement learning is the only game in town. Every day brings new acronyms, [algorithmic tweaks](https://x.com/agarwl_/status/1981518825007853891), and heated debates [[@chu2025](https://huggingface.co/papers/2501.17161); [@yue2025](https://huggingface.co/papers/2504.13837)] about whether RL can elicit new capabilities or not.
+요즘 X를 조금이라도 들여다본다면 강화 학습이 유일한 길이라고 생각할 수도 있습니다. 매일 새로운 약어, [알고리즘 변형](https://x.com/agarwl_/status/1981518825007853891), 그리고 RL이 새로운 능력을 끌어낼 수 있는지를 둘러싼 뜨거운 논쟁 [[@chu2025](https://huggingface.co/papers/2501.17161); [@yue2025](https://huggingface.co/papers/2504.13837)]이 쏟아집니다.
 
 <Sidenote>
 
-As we'll see later in this chapter, RL really does work, but it comes with practical trade-offs.
+이 장의 뒷부분에서 보겠지만, RL은 정말로 효과가 있습니다. 다만 현실적인 트레이드오프가 따릅니다.
 </Sidenote>
 
-RL isn't new, of course. OpenAI and other labs relied heavily on RL from human feedback (RLHF) [[@rlhf](https://huggingface.co/blog/rlhf)] to align their early models, but it wasn't until the release of DeepSeek-R1 [[@deepseekr1](https://huggingface.co/papers/2501.12948)] that RL-based post-training really caught on in the open source ecosystem.
+물론 RL이 새로운 것은 아닙니다. OpenAI를 비롯한 여러 연구소는 초기 모델을 정렬할 때 사람 피드백 기반 강화 학습(RLHF) [[@rlhf](https://huggingface.co/blog/rlhf)]에 크게 의존했습니다. 하지만 RL 기반 사후 학습이 오픈소스 생태계에서 본격적으로 자리 잡은 것은 DeepSeek-R1 [[@deepseekr1](https://huggingface.co/papers/2501.12948)]이 공개된 뒤였습니다.
 
-One thing hasn't changed, though: Almost every effective post-training pipeline still begins with supervised fine-tuning. The reasons are straightforward:
+그래도 변하지 않은 것이 하나 있습니다. 효과적인 사후 학습 파이프라인은 거의 모두 여전히 지도 학습 기반 파인튜닝으로 시작합니다. 이유는 간단합니다.
 
--  **It's cheap:**  SFT requires modest compute compared to RL. You can usually get meaningful gains without needing to burn a bonfire of silicon, and in fraction of the time required for RL.
--  **It's stable:**  Unlike RL, which is notoriously sensitive to reward design and hyperparameters, SFT "just works."
--  **It's the right baseline: A**  good SFT checkpoint usually gives most of the gains you're after, and it makes later methods like DPO or RLHF far more effective.
+-  **비용이 적습니다.**  SFT는 RL에 비해 연산이 적게 듭니다. 실리콘을 모닥불처럼 태우지 않고도, RL에 드는 시간의 일부만으로 보통 의미 있는 개선을 얻을 수 있습니다.
+-  **안정적입니다.**  보상 설계와 하이퍼파라미터에 민감하기로 악명 높은 RL과 달리, SFT는 "그냥 됩니다."
+-  **올바른 베이스라인입니다.**  좋은 SFT 체크포인트는 보통 원하는 성능 향상의 대부분을 주고, 이후 DPO나 RLHF 같은 방법을 훨씬 효과적으로 만들어 줍니다.
 
-In practice, this means SFT isn't just the first step because it's easy; it's the step that consistently improves performance and makes the most sense before anything more complex is attempted. This is especially true when you're working with base models, which, with a few exceptions, are too unrefined to benefit from advanced post-training methods.
+실제로 SFT는 쉬워서 첫 단계인 것이 아닙니다. 꾸준히 성능을 높여 주고, 더 복잡한 방법을 시도하기 전에 가장 합리적인 단계이기 때문입니다. 특히 베이스 모델로 작업할 때 더욱 그렇습니다. 몇몇 예외를 빼면 베이스 모델은 너무 다듬어지지 않아서 고급 사후 학습 방법의 효과를 보기 어렵습니다.
 
-<Note title="What about DeepSeek-R1-Zero?" emoji="📍" variant="info">
+<Note title="DeepSeek-R1-Zero는 어떨까요?" emoji="📍" variant="info">
 
-At the frontier, the usual reasons for starting with SFT don't always apply. There's no stronger model to distill from, and human annotations are too noisy for complex behaviors like long chain-of-thought reasoning. That's why DeepSeek skipped SFT and went straight to RL with R1-Zero; to  *discover*  reasoning behaviors that couldn't be taught with standard supervision.  
+최전선에서는 SFT로 시작하는 일반적인 이유가 항상 들어맞지는 않습니다. 증류할 더 강한 모델이 없고, 긴 chain-of-thought 추론 같은 복잡한 행동에는 사람의 주석이 너무 부정확합니다. 그래서 DeepSeek은 R1-Zero에서 SFT를 건너뛰고 바로 RL로 갔습니다. 일반적인 지도 학습으로는 가르칠 수 없는 추론 행동을  *발견* 하기 위해서였습니다.
 
-If you're in that regime, starting with RL can make sense. But if you're operating there, you probably aren't reading this anyway.
+여러분이 그런 영역에 있다면 RL로 시작하는 것이 합리적일 수 있습니다. 하지만 그 영역에서 일하고 있다면 아마 이 글을 읽고 있지도 않을 겁니다.
 </Note>
 
-So, if SFT is where most pipelines begin, the next question is:  *What*  should you fine-tune? That starts with choosing the right base model.
+SFT가 대부분의 파이프라인의 출발점이라면, 다음으로 던질 질문은 이렇습니다.  *무엇을* 파인튜닝해야 할까요? 적절한 베이스 모델을 고르는 것부터 시작합니다.
 
-#### Picking a Base Model
+#### 베이스 모델 고르기
 
-When choosing a base model for post-training, a few practical dimensions matter most:
+사후 학습할 베이스 모델을 고를 때는 몇 가지 현실적인 기준이 가장 중요합니다.
 
--  **Model size:**  Although smol models have dramatically improved over time, it is still the case today that larger models generalize better, and often with fewer samples. Pick a model size that is representative of how you plan to use or deploy the model after training. On the [Hugging Face Hub](https://huggingface.co/models?pipeline_tag=text-generation&num_parameters=min%3A0%2Cmax%3A32B&sort=trending), you can filter models by modality and size to find suitable candidates.
+-  **모델 크기:**  작은 모델은 시간이 지나며 크게 발전했지만, 오늘날에도 여전히 큰 모델이 더 잘 일반화하고 더 적은 샘플로도 그렇게 하는 경우가 많습니다. 학습 후 모델을 어떻게 쓰거나 배포할지에 맞는 크기를 고르세요. [Hugging Face Hub](https://huggingface.co/models?pipeline_tag=text-generation&num_parameters=min%3A0%2Cmax%3A32B&sort=trending)에서는 모달리티와 크기로 모델을 걸러 적절한 후보를 찾을 수 있습니다.
 
-<Image src={Screenshot_2025_10_24_at_09_37_24_2961384e_bcac_8055_9e8e_ffbd3a1aa368} alt="Image" />
+<Image src={Screenshot_2025_10_24_at_09_37_24_2961384e_bcac_8055_9e8e_ffbd3a1aa368} alt="이미지" />
 
--  **Architecture (MoE vs. dense):**  MoE models activate a subset of parameters per token and offer higher capacity per unit of compute. They're great for large-scale serving but trickier to fine-tune, in our experience. By contrast, dense models are simpler to train and often outperform MoEs at smaller scales.
--  **Post-training track record:**  Benchmarks are useful, but it's even better if the base model has already spawned a collection of strong post-trained models that resonate with the community. This provides a proxy for whether the model trains well.
-
-<Sidenote>
-
-The <a href="https://www.reddit.com/r/LocalLLaMA/">LocalLLaMa subreddit</a> is a great place to understand the broad vibes of new models. <a href="https://artificialanalysis.ai">Artificial Analysis</a> and <a href="https://lmarena.ai">LMArena</a> also provide independent evaluations of new models, although these platforms are sometimes [benchmaxxed by model providers.](https://huggingface.co/papers/2504.20879)
-</Sidenote>
-
-In our experience, the base models from Qwen, Mistral, and DeepSeek are the most amenable to post-training, with Qwen being a clear favorite since each model series typically covers a large parameter range (Qwen3 models range in size from 0.6B to 235B!). This feature makes scaling far more straightforward.
-
-Once you've chosen a base model that matches your deployment needs, the next step is to establish a simple, fast SFT baseline to probe its core skills.
-
-#### Training Simple Baselines
-
-For SFT, a good baseline should be fast to train, focused on the model's core skills, and simple to extend with more data when a particular capability isn't up to scratch. Choosing which datasets to use for an initial baseline involves some taste and familiarity with those that are likely to be of high quality. In general, avoid over-indexing on public datasets that report high scores on academic benchmarks and instead focus on those that have been used to train great models, like [OpenHermes](https://huggingface.co/datasets/teknium/OpenHermes-2.5). For example, in the development of SmolLM, we initially ran SFT on [WebInstruct](https://huggingface.co/datasets/TIGER-Lab/WebInstructFull), which is a great dataset on paper. However, during our vibe tests, we discovered it was too science-focused—the model would respond with equations to simple greetings like "How are you?"
+-  **아키텍처(MoE와 밀집 모델):**  MoE 모델은 토큰마다 파라미터의 일부만 활성화해서 연산량 대비 용량이 더 큽니다. 우리 경험상 대규모 서빙에는 훌륭하지만 파인튜닝은 더 까다롭습니다. 반면 밀집 모델은 학습이 더 단순하고, 작은 규모에서는 MoE보다 성능이 좋은 경우가 많습니다.
+-  **사후 학습 실적:**  벤치마크도 유용하지만, 베이스 모델에서 이미 커뮤니티의 호응을 얻은 강력한 사후 학습 모델이 여럿 나왔다면 더 좋습니다. 모델이 잘 학습되는지를 가늠하는 간접 지표가 되기 때문입니다.
 
 <Sidenote>
 
-The use of vibe testing to uncover quirks in the training data is a recurrent theme in this chapter—don't underestimate the power of just chatting with your model!
+새 모델에 대한 전반적인 분위기를 파악하기에는 <a href="https://www.reddit.com/r/LocalLLaMA/">LocalLLaMa 서브레딧</a>이 좋습니다. <a href="https://artificialanalysis.ai">Artificial Analysis</a>와 <a href="https://lmarena.ai">LMArena</a>도 새 모델을 독립적으로 평가합니다. 다만 이런 플랫폼은 때때로 [모델 제공 업체의 benchmaxxing 대상이 되기도 합니다.](https://huggingface.co/papers/2504.20879)
 </Sidenote>
 
-This led us to create the [Everyday Conversations](/2421384ebcac800cb22cdf0bb34c69f7) dataset, which turned out to be crucial for instilling basic chat capabilities in small models. 
+우리 경험상 사후 학습에 가장 잘 맞는 베이스 모델은 Qwen, Mistral, DeepSeek의 모델이었습니다. 그중에서도 Qwen이 단연 선호됩니다. 모델 시리즈마다 보통 파라미터 범위가 넓기 때문입니다(Qwen3 모델은 0.6B부터 235B까지 있습니다!). 덕분에 규모를 키우기가 훨씬 쉽습니다.
 
-For SmolLM3, we set out to train a hybrid reasoning model and initially picked a small set of datasets to target reasoning, instruction following, and steerabilty. The following table shows the statistics of each dataset:[^f3]
+배포 요구에 맞는 베이스 모델을 골랐다면, 다음 단계는 모델의 핵심 능력을 살펴볼 수 있는 간단하고 빠른 SFT 베이스라인을 만드는 것입니다.
+
+#### 간단한 베이스라인 학습하기
+
+SFT에서 좋은 베이스라인은 학습이 빠르고, 모델의 핵심 능력에 집중하며, 특정 능력이 부족할 때 데이터를 더해 쉽게 확장할 수 있어야 합니다. 첫 베이스라인에 쓸 데이터셋을 고르려면 어느 정도 안목과 함께, 품질이 좋을 만한 데이터셋에 대한 익숙함이 필요합니다. 일반적으로 학술 벤치마크에서 높은 점수를 보고하는 공개 데이터셋에 지나치게 기대지 말고, [OpenHermes](https://huggingface.co/datasets/teknium/OpenHermes-2.5)처럼 훌륭한 모델을 학습하는 데 쓰인 데이터셋에 집중하세요. 예를 들어 SmolLM을 개발할 때 처음에는 서류상으로는 훌륭한 데이터셋인 [WebInstruct](https://huggingface.co/datasets/TIGER-Lab/WebInstructFull)로 SFT를 했습니다. 그런데 vibe test를 해 보니 과학에 너무 치우쳐 있었습니다. "How are you?" 같은 간단한 인사에도 모델이 수식으로 답했습니다.
+
+<Sidenote>
+
+vibe test로 학습 데이터의 특이점을 찾아내는 일은 이 장에서 계속 나오는 주제입니다. 모델과 그냥 대화해 보는 일의 힘을 과소평가하지 마세요!
+</Sidenote>
+
+그래서 [Everyday Conversations](/2421384ebcac800cb22cdf0bb34c69f7) 데이터셋을 만들었고, 이 데이터셋은 작은 모델에 기본적인 대화 능력을 심는 데 결정적인 역할을 했습니다.
+
+SmolLM3에서는 하이브리드 추론 모델을 학습하기로 하고, 처음에는 추론, 지시 따르기, 조종성을 겨냥한 소수의 데이터셋을 골랐습니다. 아래 표는 각 데이터셋의 통계입니다.[^f3]
 
 <Wide>
 
-<Reference id="sft-datasets" caption="Data mixture for hybrid reasoning baselines">
+<Reference id="sft-datasets" caption="하이브리드 추론 베이스라인의 데이터 혼합">
 
-| Dataset | Reasoning Mode | # of Examples | % of Examples | # of Tokens (M) | % of Tokens | Avg. # of Tokens per Example | Avg. # of Tokens in Context | Avg. # of Tokens in Response | Avg. # of Turns |
+| 데이터셋 | 추론 모드 | 예시 수 | 예시 비율(%) | 토큰 수(M) | 토큰 비율(%) | 예시당 평균 토큰 수 | 컨텍스트 평균 토큰 수 | 응답 평균 토큰 수 | 평균 턴 수 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Everyday Conversations | `/no_think` | 2,260 | 2.3 | 0.6 | 0.8 | 260.2 | 222.3 | 94.0 | 7.8 |
 | SystemChats 30k | `/no_think` | 33,997 | 35.2 | 21.5 | 28.2 | 631.9 | 422.8 | 267.7 | 6.3 |
@@ -3301,40 +3301,40 @@ For SmolLM3, we set out to train a hybrid reasoning model and initially picked a
 | Everyday Conversations (Qwen3-32B) | `/think` | 2,057 | 2.1 | 3.1 | 4.1 | 1,522.4 | 376.8 | 1,385.6 | 4 |
 | SystemChats 30k (Qwen3-32B) | `/think` | 27,436 | 28.4 | 29.4 | 38.6 | 1070.8 | 84.6 | 1,042.7 | 2 |
 | s1k-1.1 | `/think` | 835 | 0.9 | 8.2 | 10.8 | 8,859.3 | 370.9 | 9,728.5 | 2 |
-| Total | - | 96,555 | 100.0 | 76.1 | 100.0 | 2,131.5 | 266.2 | 2,149.9 | 4.0 |
+| 합계 | - | 96,555 | 100.0 | 76.1 | 100.0 | 2,131.5 | 266.2 | 2,149.9 | 4.0 |
 </Reference>
 
 </Wide>
 
-As we learned throughout the development of SmolLM3, training hybrid reasoning models is trickier than standard SFT because you can't just mix datasets together; you need to  *pair*  data across modes. Each example has to clearly indicate whether the model should engage in extended reasoning or give a concise answer, and ideally you want parallel examples that teach it when to switch modes. Another thing to note from this table is that you should balance your data mixture in terms of  *tokens* , not  *examples* : for instance, the s1k-1.1 dataset is ~1% of the total examples but accounts for ~11% of the total tokens due to the long reasoning responses.
+SmolLM3를 개발하면서 배웠듯이, 하이브리드 추론 모델 학습은 일반적인 SFT보다 까다롭습니다. 데이터셋을 그냥 섞어서는 안 되고, 모드 사이에 데이터를  *짝지어야* 하기 때문입니다. 예시마다 모델이 긴 추론을 해야 하는지, 간결하게 답해야 하는지가 분명히 드러나야 합니다. 그리고 언제 모드를 바꿔야 하는지 가르쳐 줄 짝을 이룬 예시가 있는 것이 이상적입니다. 이 표에서 또 하나 눈여겨볼 점은 데이터 혼합의 균형을  *예시 수* 가 아니라  *토큰 수* 로 맞춰야 한다는 것입니다. 예를 들어 s1k-1.1 데이터셋은 전체 예시의 약 1%이지만, 추론 응답이 길어서 전체 토큰의 약 11%를 차지합니다.
 
-This gave us basic coverage across the skills we cared about most, but also introduced a new challenge: Each dataset had to be formatted differently, depending on whether it should enable extended thinking or not. To unify these formats, we needed a consistent chat template.
+이렇게 해서 가장 중요하게 여긴 기술 전반을 기본적으로 다룰 수 있었지만, 새로운 과제도 생겼습니다. 긴 사고를 켜야 하는지에 따라 데이터셋마다 형식을 다르게 맞춰야 했습니다. 이 형식을 하나로 통일하려면 일관된 chat template이 필요했습니다.
 
-#### Picking a Good Chat Template
+#### 좋은 chat template 고르기
 
-When it comes to choosing or designing a chat template, there isn't a one-size-fits-all solution. In practice, we've found there are a few questions worth asking up front:
+chat template을 고르거나 설계할 때 모든 경우에 맞는 해법은 없습니다. 실제로는 미리 던져 볼 만한 질문이 몇 가지 있다는 것을 알게 되었습니다.
 
--  **Can users customize the system role?**  If users should be able to define their own system prompts (e.g., "act like a pirate"), the template needs to handle that cleanly.
--  **Does the model need tools?**  If your model needs to call APIs, the template needs to accommodate structured outputs for tool calls and responses.
--  **Is it a reasoning model?** Reasoning models use templates like  `<think> ... </think>`  to separate the model's "thoughts" from its final answer. Some models discard the reasoning tokens across turns in a conversation, and the chat template needs to handle that logic. 
--  **Will it work with inference engines?**  Inference engines like vLLM and SGLang have dedicated parsers for reasoning and tools.[^f2] Compatibility with these parsers saves a lot of pain later, especially in complex agent benchmarks where consistent tool calls are essential.[^f4]
+-  **사용자가 시스템 역할을 바꿀 수 있나요?**  사용자가 자기만의 시스템 프롬프트(예: "해적처럼 행동해")를 정의할 수 있어야 한다면, 템플릿이 이를 깔끔하게 처리해야 합니다.
+-  **모델에 도구가 필요한가요?**  모델이 API를 호출해야 한다면, 템플릿이 도구 호출과 응답을 위한 구조화된 출력을 수용해야 합니다.
+-  **추론 모델인가요?** 추론 모델은  `<think> ... </think>` 같은 템플릿으로 모델의 "생각"과 최종 답을 구분합니다. 일부 모델은 대화의 턴이 넘어갈 때 추론 토큰을 버리는데, chat template이 이 로직을 처리해야 합니다.
+-  **추론 엔진에서 동작하나요?**  vLLM, SGLang 같은 추론 엔진에는 추론과 도구를 위한 전용 파서가 있습니다.[^f2] 이 파서들과 호환되면 나중에 겪을 고생을 크게 덜 수 있습니다. 일관된 도구 호출이 필수인 복잡한 에이전트 벤치마크에서는 특히 그렇습니다.[^f4]
 
-The following table shows a few popular chat templates and how they compare across the key considerations:
+아래 표는 인기 있는 chat template 몇 가지를 핵심 고려 사항별로 비교한 것입니다.
 
 <Wide>
 
-| **Chat Template** | **System Role Customization** | **Tools** | **Reasoning** | **Inference  Compatibility** | **Notes** |
+| **chat template** | **시스템 역할 변경** | **도구** | **추론** | **추론 엔진  호환성** | **비고** |
 | --- | --- | --- | --- | --- | --- |
-| ChatML | ✅ | ✅ | ❌ | ✅ | Simple and good for most use cases |
-| Qwen3 | ✅ | ✅ | <u>✅</u> | ✅ | Hybrid reasoning template |
-| DeepSeek-R1 | ❌ | ❌ | ✅ | ✅ | Prefills reasoning content with  `<think>` |
-| Llama 3 | ✅ | ✅ | ❌ | ✅ | Has built-in tools like a Python code interpreter |
-| Gemma 3 | ✅ | ❌ | ❌ | ❌ | System role customization defined at the first user turn |
-| Command A Reasoning | ✅ | ✅ | ✅ | ❌ | Multiple chat templates per model |
-| gpt-oss | ✅ | ✅ | ✅ | ✅ | Based on the [Harmony response format](https://cookbook.openai.com/articles/openai-harmony); complex, yet versatile |
+| ChatML | ✅ | ✅ | ❌ | ✅ | 단순하며 대부분의 용도에 적합 |
+| Qwen3 | ✅ | ✅ | <u>✅</u> | ✅ | 하이브리드 추론 템플릿 |
+| DeepSeek-R1 | ❌ | ❌ | ✅ | ✅ | 추론 내용을  `<think>`로 미리 채움 |
+| Llama 3 | ✅ | ✅ | ❌ | ✅ | Python 코드 인터프리터 같은 내장 도구 제공 |
+| Gemma 3 | ✅ | ❌ | ❌ | ❌ | 시스템 역할 변경을 첫 사용자 턴에서 정의 |
+| Command A Reasoning | ✅ | ✅ | ✅ | ❌ | 모델마다 chat template이 여러 개 |
+| gpt-oss | ✅ | ✅ | ✅ | ✅ | [Harmony response format](https://cookbook.openai.com/articles/openai-harmony) 기반. 복잡하지만 다재다능함 |
 </Wide>
 
-In most cases, we've found that ChatML or Qwen's chat templates are an excellent place to start. For SmolLM3, we needed a template for hybrid reasoning and found that Qwen3 was one of the few that struck a good balance across the dimensions we cared about. However, it had one quirk that we weren't entirely happy with: The reasoning content is discarded for all but the final turn in a conversation. As shown in the following figure, this is similar to how [OpenAI's reasoning models](https://platform.openai.com/docs/guides/reasoning/how-reasoning-works) work:
+대부분의 경우 ChatML이나 Qwen의 chat template이 훌륭한 출발점이었습니다. SmolLM3에는 하이브리드 추론용 템플릿이 필요했는데, 우리가 중요하게 여긴 기준 전반에서 균형이 좋은 몇 안 되는 템플릿 중 하나가 Qwen3였습니다. 하지만 완전히 만족스럽지 않은 특이점이 하나 있었습니다. 대화의 마지막 턴을 제외한 모든 턴에서 추론 내용을 버린다는 점입니다. 아래 그림처럼 [OpenAI의 추론 모델](https://platform.openai.com/docs/guides/reasoning/how-reasoning-works)이 동작하는 방식과 비슷합니다.
 
 <Wide>
 
@@ -3387,15 +3387,15 @@ flowchart LR
 ```
 </Wide>
 
-Although this makes sense for  *inference*  (to avoid blowing up the context), we concluded that for  *training*  it is important to retain the reasoning tokens across all turns in order to condition the model appropriately.
+이 방식은 컨텍스트가 지나치게 길어지는 것을 막으려는  *추론* 시점에는 합리적입니다. 하지만  *학습* 에서는 모델을 적절히 조건화하기 위해 모든 턴의 추론 토큰을 유지하는 것이 중요하다고 결론 내렸습니다.
 
-So, we decided to craft our own chat template with the following features:
+그래서 다음과 같은 기능을 갖춘 chat template을 직접 만들기로 했습니다.
 
-- A structured system prompt, like [Llama 3's](https://huggingface.co/spaces/huggingfacejs/chat-template-playground?modelId=meta-llama%2FLlama-3.1-8B-Instruct) and those [jailbroken from proprietary models](https://github.com/elder-plinius/CL4R1T4S). We also wanted to offer the flexibility to override the system prompt entirely.
-- Support for [code agents](https://huggingface.co/learn/agents-course/en/unit2/smolagents/code_agents), which execute arbitrary Python code instead of making JSON tool calls.
-- Explicit control of the reasoning mode via the system message.
+- [Llama 3](https://huggingface.co/spaces/huggingfacejs/chat-template-playground?modelId=meta-llama%2FLlama-3.1-8B-Instruct)나 [상용 모델에서 탈옥으로 빼낸 것들](https://github.com/elder-plinius/CL4R1T4S)처럼 구조화된 시스템 프롬프트. 시스템 프롬프트를 통째로 덮어쓸 수 있는 유연성도 주고 싶었습니다.
+- JSON 도구 호출 대신 임의의 Python 코드를 실행하는 [코드 에이전트](https://huggingface.co/learn/agents-course/en/unit2/smolagents/code_agents) 지원
+- 시스템 메시지로 추론 모드를 명시적으로 제어하는 기능
 
-To iterate on the design of the chat template, we used the [Chat Template Playground](https://huggingface.co/spaces/huggingfacejs/chat-template-playground). This handy application, developed by our colleagues at Hugging Face, makes it easy to preview how messages are rendered and debug formatting issues. Here's what it looks like:
+chat template 설계를 반복해서 다듬을 때는 [Chat Template Playground](https://huggingface.co/spaces/huggingfacejs/chat-template-playground)를 사용했습니다. Hugging Face 동료들이 개발한 이 편리한 애플리케이션을 쓰면 메시지가 어떻게 렌더링되는지 미리 보고 형식 문제를 쉽게 디버깅할 수 있습니다. 실제 화면은 다음과 같습니다.
 
 <Wide>
 
@@ -3409,51 +3409,51 @@ To iterate on the design of the chat template, we used the [Chat Template Playgr
 
 
 
-You can [try it out yourself](https://huggingfacejs-chat-template-playground.hf.space/). Select different examples from the drop-down to see how the chat template works for multi-turn dialogues, reasoning, or tool use. You can even change the JSON input manually to enable different behavior. For example, see what happens if you provide  `enable_thinking: false`  or append  `/no_think`  to the system message.
+[직접 사용해 볼 수도 있습니다](https://huggingfacejs-chat-template-playground.hf.space/). 드롭다운에서 여러 예시를 골라 chat template이 멀티턴 대화, 추론, 도구 사용에서 어떻게 동작하는지 확인해 보세요. JSON 입력을 직접 바꿔서 다른 동작을 켤 수도 있습니다. 예를 들어  `enable_thinking: false` 를 넣거나 시스템 메시지에  `/no_think` 를 덧붙이면 어떻게 되는지 확인해 보세요.
 
-Once you've settled on some initial datasets and a chat template, it's time to train some baselines!
+초기 데이터셋과 chat template을 정했다면, 이제 베이스라인을 학습할 차례입니다!
 
 #### Baby Baselines
 
-Before we dive into optimization and squeezing out every point of performance, we need to establish some "baby baselines." These baselines aren't about reaching state of the art (yet), but aim to validate that the chat template does what we want and that the initial set of hyperparameters produce stable training. Only after we have this foundation do we start heavily tuning hyperparameters and training mixtures.
+최적화에 뛰어들어 성능을 한 점이라도 더 짜내기 전에, 먼저 "baby baseline"을 만들어야 합니다. 이 베이스라인의 목적은 (아직) 최고 성능에 도달하는 것이 아닙니다. chat template이 의도대로 동작하는지, 초기 하이퍼파라미터로 학습이 안정적으로 되는지 검증하는 것입니다. 이 기반을 다진 뒤에야 하이퍼파라미터와 학습 데이터 혼합을 본격적으로 튜닝합니다.
 
-When it comes to training SFT baselines, here are the main things to consider:
+SFT 베이스라인을 학습할 때 고려할 주요 사항은 다음과 같습니다.
 
-- Will you use full fine-tuning or parameter-efficient methods like LoRA or QLoRA (Quantized LoRA)? As described in the wonderful [blog post](https://thinkingmachines.ai/blog/lora/) by Thinking Machines, LoRA can match FullFT under certain conditions (usually determined by the size of the dataset).
-- What type of parallelism do you need? For small models or those trained with LoRA, you can usually get by with data parallelism. For larger models, you will need [FSDP2](https://huggingface.co/docs/accelerate/en/concept_guides/fsdp1_vs_fsdp2) or [DeepSpeed ZeRO-3](https://huggingface.co/docs/accelerate/v0.11.0/en/deepspeed) to shard the model weights and optimizer states. For models trained with long context, use methods like [context parallelism](https://huggingface.co/docs/trl/v0.23.0/en/reducing_memory_usage#context-parallelism).
-- Use kernels like FlashAttention and Liger if your hardware supports them. Many of these kernels are hosted on the [Hugging Face Hub](https://huggingface.co/models?other=kernel) and can be set via a [simple argument](https://huggingface.co/docs/trl/kernels_hub) in TRL to dramatically lower the VRAM usage.
-- Mask the loss to [train only on assistant tokens](https://huggingface.co/docs/trl/sft_trainer#train-on-assistant-messages-only).  As we discuss later, this can be achieved by wrapping the assistant turns of your chat template with a special  `{% generation %}`  keyword.
-- Tune the learning rate. Aside from the data, this is the most important factor that determines whether your model is "meh" or "great."
-- [Pack the training samples](https://huggingface.co/docs/trl/v0.23.0/en/reducing_memory_usage#packing) and tune the sequence length to match the distribution of your data. This will dramatically speed up training. TRL has a handy [application](https://huggingface.co/docs/trl/v0.23.0/en/reducing_memory_usage#how-to-choose-the-maxlength-value) to do this for you.
+- full fine-tuning을 할지, LoRA나 QLoRA(Quantized LoRA) 같은 파라미터 효율적인 방법을 쓸지 정하세요. Thinking Machines의 훌륭한 [블로그 글](https://thinkingmachines.ai/blog/lora/)에서 설명하듯이, LoRA는 특정 조건(보통 데이터셋 크기로 결정됩니다)에서 FullFT와 맞먹는 성능을 낼 수 있습니다.
+- 어떤 병렬화가 필요한지 정하세요. 작은 모델이나 LoRA로 학습하는 모델은 보통 데이터 병렬화로 충분합니다. 더 큰 모델은 모델 가중치와 옵티마이저 상태를 샤딩하기 위해 [FSDP2](https://huggingface.co/docs/accelerate/en/concept_guides/fsdp1_vs_fsdp2)나 [DeepSpeed ZeRO-3](https://huggingface.co/docs/accelerate/v0.11.0/en/deepspeed)가 필요합니다. 긴 컨텍스트로 학습하는 모델에는 [컨텍스트 병렬화](https://huggingface.co/docs/trl/v0.23.0/en/reducing_memory_usage#context-parallelism) 같은 방법을 쓰세요.
+- 하드웨어가 지원한다면 FlashAttention, Liger 같은 커널을 쓰세요. 이런 커널 상당수는 [Hugging Face Hub](https://huggingface.co/models?other=kernel)에 올라와 있고, TRL에서 [간단한 인자](https://huggingface.co/docs/trl/kernels_hub) 하나로 설정해 VRAM 사용량을 크게 줄일 수 있습니다.
+- 손실을 마스킹해서 [어시스턴트 토큰으로만 학습](https://huggingface.co/docs/trl/sft_trainer#train-on-assistant-messages-only)하세요.  뒤에서 다루겠지만, chat template의 어시스턴트 턴을 특수 키워드  `{% generation %}` 로 감싸면 됩니다.
+- 학습률을 튜닝하세요. 데이터 다음으로, 모델이 "그저 그런지" "훌륭한지"를 가르는 가장 중요한 요소입니다.
+- [학습 샘플을 패킹](https://huggingface.co/docs/trl/v0.23.0/en/reducing_memory_usage#packing)하고, 데이터 분포에 맞게 시퀀스 길이를 튜닝하세요. 학습 속도가 크게 빨라집니다. TRL에는 이 작업을 대신해 주는 편리한 [애플리케이션](https://huggingface.co/docs/trl/v0.23.0/en/reducing_memory_usage#how-to-choose-the-maxlength-value)이 있습니다.
 
-Let's look at how some of these choices panned out for SmolLM3. For our first baseline experiments, we wanted a simple sanity check: Does the chat template actually elicit hybrid reasoning? To test this, we compared three data mixtures from our [table](#sft-datasets):
+이 선택들이 SmolLM3에서 어떻게 작용했는지 살펴보겠습니다. 첫 베이스라인 실험에서는 간단한 점검부터 하고 싶었습니다. chat template이 정말로 하이브리드 추론을 끌어내는가 하는 것입니다. 이를 테스트하기 위해 [표](#sft-datasets)의 데이터로 세 가지 데이터 혼합을 비교했습니다.
 
--  **Instruct:**  Train on the non-reasoning examples.
--  **Thinking:**  Train on the reasoning examples.
--  **Hybrid:**  Train on all examples.
+-  **Instruct:**  추론하지 않는 예시로 학습합니다.
+-  **Thinking:**  추론하는 예시로 학습합니다.
+-  **Hybrid:**  모든 예시로 학습합니다.
 
-For each mixture, we ran SFT on [SmolLM3-3B-Base](https://huggingface.co/HuggingFaceTB/SmolLM3-3B-Base) using FullFT with a learning rate of 1e-5 and an effective batch size of 128, and trained for 1 epoch.
+혼합마다 [SmolLM3-3B-Base](https://huggingface.co/HuggingFaceTB/SmolLM3-3B-Base)에 FullFT로 SFT를 실행했습니다. 학습률은 1e-5, 유효 배치 크기는 128로 두고 1 에포크 동안 학습했습니다.
 
 <Sidenote>
 
-We have found that for most models and datasets, this choice of hyperparameters works well as a baseline.
+대부분의 모델과 데이터셋에서 이 하이퍼파라미터 조합이 베이스라인으로 잘 동작한다는 것을 확인했습니다.
 </Sidenote>
 
-Since these are small datasets, we did not use packing, capping sequences at 8,192 tokens for the Instruct subset and 32,768 tokens for the rest. On one node of eight H100s, these experiments were quick to run, taking between 30–90 minutes depending on the subset. The following figures compare the performance of each subset for the corresponding reasoning mode.
+데이터셋이 작아서 패킹은 쓰지 않았고, 시퀀스 길이는 Instruct 부분 집합에서 8,192 토큰, 나머지에서 32,768 토큰으로 제한했습니다. H100 8장으로 구성된 노드 하나에서 실험은 금방 끝났고, 부분 집합에 따라 30-90분이 걸렸습니다. 아래 그림은 각 부분 집합의 성능을 해당 추론 모드별로 비교한 것입니다.
 
 <HtmlEmbed src="embeds/d3-sft-baby-baseline.html" />
 
 
 
-These results quickly showed us that hybrid models exhibit a type of "split brain," where the data mixture for one reasoning mode has little effect on the other. This is evident by most evals having similar scores across the Instruct, Thinking, and Hybrid subsets, with LiveCodeBench v4 and IFEval being the exceptions where hybrid data boosts the overall performance. 
+결과를 보자마자 하이브리드 모델이 일종의 "split brain"를 보인다는 것을 알 수 있었습니다. 한 추론 모드의 데이터 혼합이 다른 모드에는 거의 영향을 주지 않는다는 뜻입니다. 대부분의 평가에서 Instruct, Thinking, Hybrid 부분 집합의 점수가 비슷하다는 점에서 이를 확인할 수 있습니다. 예외는 LiveCodeBench v4와 IFEval로, 하이브리드 데이터가 전체 성능을 끌어올렸습니다.
 
-####  **Vibe-Test Your Baselines** 
+####  **베이스라인을 vibe test하세요**
 
-Although the evals looked OK, when we tried getting the hybrid model to act in different personas (e.g., like a pirate), it consistently ignored anything we placed in the system message. After a bit of digging, we found the reason was due to the way we had formatted the data: 
+평가 결과는 괜찮아 보였지만, 하이브리드 모델에게 여러 페르소나(예: 해적)로 행동하게 해 보니 시스템 메시지에 넣은 내용을 한결같이 무시했습니다. 조금 파고들어 보니 원인은 데이터 형식을 맞춘 방식에 있었습니다.
 
-<Image src={Screenshot_2025_09_26_at_22_36_40_27a1384e_bcac_8063_94e0_f1c689e7d9b9} alt="Image" />
+<Image src={Screenshot_2025_09_26_at_22_36_40_27a1384e_bcac_8063_94e0_f1c689e7d9b9} alt="이미지" />
 
-In the design of our chat template, we'd exposed a  `custom_instructions`  argument to store the system prompts. For example, here's how we set a persona in a dialogue:
+chat template을 설계하면서 시스템 프롬프트를 담을  `custom_instructions`  인자를 노출해 두었습니다. 예를 들어 대화에서 페르소나는 다음과 같이 설정합니다.
 
 ```python
 from transformers import AutoTokenizer
@@ -3497,7 +3497,7 @@ print(rendered_input)
 ## </think>
 ## Of course, even as a vampire, technology can be a bit of a challenge sometimes # [TRUNCATED]<|im_end|>
 ```
-The issue was that our data samples looked like this:
+문제는 데이터 샘플이 다음과 같은 형태였다는 점입니다.
 
 ```python
 {
@@ -3519,7 +3519,7 @@ The issue was that our data samples looked like this:
     },
 }
 ```
-A bug in our processing code had set  `custom_instructions`  to  `None` , which effectively removed the system message from  *every single training sample*  🙈! So instead of getting a nice persona for these training samples, we ended up with the SmolLM3 default system prompt:
+처리 코드의 버그 때문에  `custom_instructions` 가  `None` 으로 설정되어 있었고, 그 결과  *모든 학습 샘플*  에서 시스템 메시지가 사실상 사라졌습니다 🙈! 그래서 이 학습 샘플들은 원래 의도한 페르소나 대신 SmolLM3의 기본 시스템 프롬프트를 갖게 되었습니다.
 
 ```python
 chat_template_kwargs = {"custom_instructions": None, "enable_thinking": False}
@@ -3544,35 +3544,35 @@ print(rendered_input)
 ## </think>
 ## Of course, even as a vampire, technology can be a bit of a challenge sometimes [TRUNCATED]<|im_end|>
 ```
-This was especially problematic for the SystemChats subset, where all the personas are defined via  `custom_instructions`  and thus the model had a tendency to randomly switch character mid-conversation. This brings us to the following rule:
+SystemChats 부분 집합은 모든 페르소나를  `custom_instructions` 로 정의하기 때문에 이 문제가 특히 심각했고, 그 결과 모델이 대화 도중 갑자기 캐릭터를 바꾸는 경향을 보였습니다. 여기서 다음 규칙이 나옵니다.
 
-<Note title="Rule" emoji="☝️" variant="info">
+<Note title="규칙" emoji="☝️" variant="info">
 
-Always vibe-test your models, even if the evals look fine. More often than not, you will uncover subtle bugs in your training data.
+평가 결과가 괜찮아 보여도 모델은 항상 vibe test를 하세요. 학습 데이터에 숨은 미묘한 버그를 발견하는 경우가 많습니다.
 </Note>
 
-Fixing this bug had no impact on the evals, but finally we were confident the chat template and dataset formatting were working. 
+이 버그를 고쳐도 평가 점수에는 변화가 없었지만, 드디어 chat template과 데이터셋 형식이 제대로 동작한다고 확신할 수 있었습니다.
 
-Once your setup is stable and your data pipeline checks out, the next step is to focus on developing specific capabilities.
+설정이 안정되고 데이터 파이프라인도 검증되었다면, 다음 단계는 특정 능력을 키우는 데 집중하는 것입니다.
 
-#### Targeting Specific Capabilities
+#### 특정 능력 겨냥하기
 
-During the development of [Open-R1](https://github.com/huggingface/open-r1), we noticed that training a base model entirely on single-turn reasoning data would fail to generalize to multi-turn reasoning. This is not a surprise; absent such examples, the model is being tested outside its training distribution. 
+[Open-R1](https://github.com/huggingface/open-r1)을 개발하면서, 베이스 모델을 싱글턴 추론 데이터로만 학습하면 멀티턴 추론으로 일반화하지 못한다는 사실을 발견했습니다. 놀라운 일은 아닙니다. 그런 예시가 없으면 모델은 학습 분포 밖에서 테스트를 받는 셈이기 때문입니다.
 
-To measure this quantitatively for SmolLM3, we took inspiration from the Qwen3 team, who developed an internal eval called  *ThinkFollow*  that randomly inserts  `/think`  or  `/no_think`  tags to test whether the model can consistently switch between reasoning modes. In our implementation, we took the prompts from Multi-IF and then checked if the model generated empty or non-empty think blocks enclosed in the  `<think>`  and  `</think>`  tags. As expected, the results from our hybrid baseline showed the model failing abysmally to enable the reasoning mode beyond the first turn:
+SmolLM3에서 이를 정량적으로 측정하기 위해 Qwen3 팀에서 아이디어를 얻었습니다. Qwen3 팀은  `/think`  나  `/no_think`  태그를 무작위로 넣어 모델이 추론 모드를 일관되게 전환하는지 테스트하는  *ThinkFollow*  라는 내부 평가를 개발했습니다. 우리 구현에서는 Multi-IF의 프롬프트를 가져온 다음, 모델이  `<think>` 와  `</think>`  태그로 감싼 think 블록을 비어 있게 생성했는지, 내용을 채워 생성했는지 확인했습니다. 예상대로 하이브리드 베이스라인의 결과를 보면, 모델은 첫 번째 턴 이후로 추론 모드를 켜는 데 처참하게 실패했습니다.
 
 <HtmlEmbed src="embeds/d3-sft-think-follow-0.html" />
 
 
 
-To fix this capability, we constructed a new dataset called IFThink. Based on the Multi-IF pipeline, we used single-turn instructions from [Tulu 3's instruction-following subset](https://huggingface.co/datasets/allenai/tulu-3-sft-personas-instruction-following) and expanded them into multi-turn exchanges using Qwen3-32B to generate both verifiable instructions and reasoning traces. 
+이 능력을 고치기 위해 IFThink라는 새 데이터셋을 만들었습니다. Multi-IF 파이프라인을 바탕으로, [Tulu 3의 지시 따르기 부분 집합](https://huggingface.co/datasets/allenai/tulu-3-sft-personas-instruction-following)에서 싱글턴 지시를 가져온 뒤 Qwen3-32B로 검증 가능한 지시와 추론 과정을 모두 생성해 멀티턴 대화로 확장했습니다.
 
 <Sidenote>
 
-We considered filtering out conflicting instructions, but the initial results were strong enough to skip this step.
+서로 충돌하는 지시를 걸러 낼까도 고민했지만, 초기 결과가 충분히 좋아서 이 단계는 건너뛰었습니다.
 </Sidenote>
 
-The method is illustrated below:
+방법은 아래 그림과 같습니다.
 
 ```mermaid
 flowchart TD
@@ -3620,13 +3620,13 @@ flowchart TD
     class Turn1,Turn2,Turn3 decision
     class IFThink success
 ```
-Including this data in our baseline mix produced a dramatic improvement:
+이 데이터를 베이스라인 혼합에 넣자 성능이 극적으로 좋아졌습니다.
 
 <HtmlEmbed src="embeds/d3-sft-think-follow-1.html" />
 
 
 
-After fixing the multi-turn reasoning issue with IFThink, our baseline finally behaved as intended; it stayed consistent across turns, followed instructions, and used the chat template correctly. With that foundation in place, we turned back to the basics: tuning the training setup itself. 
+IFThink로 멀티턴 추론 문제를 고치자 베이스라인이 마침내 의도대로 동작했습니다. 턴이 바뀌어도 일관성을 유지했고, 지시를 따랐으며, chat template을 올바르게 사용했습니다. 이 기반을 갖춘 뒤 우리는 다시 기본으로 돌아가 학습 설정 자체를 튜닝했습니다.
 
 #### Which Hyperparameters Actually Matter?
 

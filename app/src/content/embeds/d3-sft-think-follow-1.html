@@ -296,7 +296,7 @@
         if (!title) {
           title = document.createElement('div');
           title.className = 'legend-title';
-          title.textContent = 'Legend';
+          title.textContent = '범례';
           legend.appendChild(title);
         }
         let items = legend.querySelector('.items');
@@ -410,7 +410,7 @@
         groupsMerge.selectAll('rect.bar')
           .on('mouseenter', function (event, d) {
             const turn = d3.select(this.parentNode).datum().turn;
-            tipInner.innerHTML = `<strong>${d.model}</strong><br/>${turn}: <strong>${d.value.toFixed(2)}%</strong>`;
+            tipInner.innerHTML = `<strong>${d.model}</strong><br/>${turn.replace('Turn ', '턴 ')}: <strong>${d.value.toFixed(2)}%</strong>`;
             tip.classList.add('visible');
           })
           .on('mousemove', function (event) {
@@ -431,7 +431,7 @@
         const xAxis = gAxes.append('g')
           .attr('class', 'x-axis')
           .attr('transform', `translate(0,${innerHeight})`)
-          .call(d3.axisBottom(x0).tickSizeOuter(0));
+          .call(d3.axisBottom(x0).tickSizeOuter(0).tickFormat(t => t.replace('Turn ', '턴 ')));
 
         xAxis.selectAll('text')
           .style('text-anchor', 'middle')
@@ -449,7 +449,7 @@
           .attr('x', -innerHeight / 2)
           .attr('y', -margin.left + 20)
           .style('text-anchor', 'middle')
-          .text('Score (%)');
+          .text('점수 (%)');
       }
 
       // Load data
