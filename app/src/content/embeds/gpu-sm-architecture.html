@@ -151,7 +151,7 @@
                     .stroke({ color: borderColors.control, width: 1 })
                     .radius(8)
                     .move(x + 15, controlY);
-                smGroup.text('Control')
+                smGroup.text('제어 장치')
                     .font({ size: 16, weight: '600' })
                     .fill('white')
                     .center(x + smWidth / 2, controlY + 17.5);
@@ -163,7 +163,7 @@
                     .stroke({ color: borderColors.registers, width: 1 })
                     .radius(8)
                     .move(x + 15, registersY);
-                smGroup.text('Registers')
+                smGroup.text('레지스터')
                     .font({ size: 16, weight: '600' })
                     .fill('white')
                     .center(x + smWidth / 2, registersY + 17.5);
@@ -202,7 +202,7 @@
                             .radius(4)
                             .move(coreX, coreY);
 
-                        smGroup.text('Core')
+                        smGroup.text('코어')
                             .font({ size: 10, weight: '600' })
                             .fill('white')
                             .center(coreX + coreSize / 2, coreY + coreSize / 2);
@@ -216,7 +216,7 @@
                     .stroke({ color: borderColors.cache, width: 1 })
                     .radius(8)
                     .move(x + 15, cacheY);
-                smGroup.text('Constant Cache')
+                smGroup.text('상수 캐시')
                     .font({ size: 16, weight: '600' })
                     .fill('white')
                     .center(x + smWidth / 2, cacheY + 17.5);
@@ -231,11 +231,11 @@
                     .stroke({ color: borderColors.cache, width: 1 })
                     .radius(8)
                     .move(x + 15, memoryY);
-                smGroup.text('Shared')
+                smGroup.text('공유')
                     .font({ size: 12, weight: '600' })
                     .fill('white')
                     .center(x + 15 + memoryWidth / 2, memoryY + 12);
-                smGroup.text('Memory')
+                smGroup.text('메모리')
                     .font({ size: 12, weight: '600' })
                     .fill('white')
                     .center(x + 15 + memoryWidth / 2, memoryY + 28);
@@ -250,7 +250,7 @@
                     .font({ size: 12, weight: '600' })
                     .fill('white')
                     .center(x + 15 + memoryWidth + 10 + memoryWidth / 2, memoryY + 12);
-                smGroup.text('Cache')
+                smGroup.text('캐시')
                     .font({ size: 12, weight: '600' })
                     .fill('white')
                     .center(x + 15 + memoryWidth + 10 + memoryWidth / 2, memoryY + 28);
