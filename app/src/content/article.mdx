@@ -4268,74 +4268,74 @@ Think of this as building your intuition for why certain design decisions matter
 
 Let's start by cracking open a GPU and seeing what's inside.
 
-### Inside a GPU: Internal Architecture
+### GPU 들여다보기: 내부 아키텍처
 
-A GPU is fundamentally a massively parallel processor optimized for throughput over latency. Unlike CPUs, which excel at executing a few complex instruction streams quickly, GPUs achieve performance by executing thousands of simple operations simultaneously. 
+GPU는 기본적으로 지연 시간을 줄이기보다 처리량을 높이는 데 최적화된 대규모 병렬 프로세서입니다. CPU가 복잡한 명령어 흐름 몇 개를 빠르게 실행하는 데 강하다면, GPU는 간단한 연산 수천 개를 동시에 실행해 높은 성능을 냅니다.
 
-The key to understanding GPU performance lies in recognizing that it's not just about raw compute power; it's about the interplay between computation and data movement. A GPU can have teraflops of theoretical compute, but if data can't reach the compute units fast enough, that potential goes unused. This is why we need to understand both the memory hierarchy (how data moves) and the compute pipelines (how work gets done).
+GPU 성능을 이해하려면 순수 연산 성능뿐 아니라 연산과 데이터 이동이 어떻게 맞물리는지 살펴봐야 합니다. 이론상 테라플롭스급 연산 성능을 갖춘 GPU라도 연산 장치에 데이터를 제때 공급하지 못하면 제 성능을 발휘할 수 없습니다. 그래서 데이터가 어떻게 이동하는지 보여 주는 메모리 계층 구조와 작업이 어떻게 처리되는지 보여 주는 연산 파이프라인을 모두 이해해야 합니다.
 
-Putting it simply, at the highest level, a GPU performs two essential tasks:
+아주 단순하게 보면 GPU가 하는 일은 크게 두 가지입니다.
 
-1.  **Move and store data**  (the memory system).
-1.  **Do useful work with the data**  (the compute pipelines).
+1.  메모리 시스템에서 **데이터를 옮기고 저장합니다**.
+1.  연산 파이프라인에서 **데이터로 유용한 작업을 수행합니다**.
 
-In the following subsections, we'll explore both sides of this equation: how GPUs compute (FLOPs, Tensor Cores, precision) and how they move data (aka the memory hierarchy, from High Bandwidth Memory [HBM] down to registers).
+이어지는 절에서는 FLOPs, 텐서 코어, 정밀도를 중심으로 GPU의 연산 방식을 살펴보고, 고대역폭 메모리(HBM)부터 레지스터까지 메모리 계층 구조를 따라가며 GPU가 데이터를 어떻게 옮기는지 알아보겠습니다.
 
-#### Compute Units and FLOPs
+#### 연산 장치와 FLOPs
 
 <Note>
 
-<b>TL;DR:</b> GPUs measure performance in FLOPs (floating-point operations per second). Modern GPUs like the H100 deliver dramatically higher throughput at lower precision: 990 TFLOPs at BF16 vs. 67 TFLOPs at FP32. However, real-world performance is 70–77% of theoretical peaks due to memory bottlenecks. SOTA training achieves 20–41% end-to-end efficiency, also known as model FLOPs utilization (MFU). Use realistic numbers, not marketing specs, when planning training runs.
+<b>요약:</b> GPU 성능은 초당 부동소수점 연산 횟수(FLOPs)로 측정합니다. 최신 GPU는 정밀도를 낮추면 처리량이 크게 늘어나는데, 예를 들어 H100의 처리량은 BF16에서 990 TFLOPs, FP32에서 67 TFLOPs입니다. 하지만 메모리 병목 때문에 실제 성능은 이론상 최고 성능의 70-77% 수준입니다. 최첨단 모델을 학습할 때 전체 학습 과정의 효율을 나타내는 모델 FLOPs 활용률(MFU)은 20-41%에 이릅니다. 학습 계획을 세울 때는 홍보 자료에 나온 사양보다 실제로 달성할 수 있는 수치를 기준으로 삼으세요.
 </Note>
 
-GPU compute performance is measured in floating-point operations per second, or FLOPs. A FLOP is a single arithmetic operation, like  `a + b` , and modern GPUs can execute trillions of these per second (TFLOPs).
+GPU의 연산 성능은 초당 부동소수점 연산 횟수, 즉 FLOPs로 측정합니다. FLOP은 `a + b` 같은 산술 연산 한 번을 뜻하며, 최신 GPU는 이런 연산을 초당 수조 번(TFLOPs) 수행할 수 있습니다.
 
-The fundamental building blocks of GPU compute are  *Streaming Multiprocessors (SMs)* , independent processing units that execute instructions in parallel. Each SM contains two types of  *cores* :  *CUDA Cores*  for standard floating-point operations, and specialized  *Tensor Cores*  optimized for matrix multiplication, the workhorse operation in deep learning (critical for transformer performance).
+GPU 연산의 기본 단위인 *스트리밍 멀티프로세서*(SM)는 명령어를 병렬로 실행하는 독립적인 처리 장치입니다. 각 SM에는 일반적인 부동소수점 연산을 수행하는 *CUDA 코어*와 딥러닝의 주력 연산이자 트랜스포머 성능을 좌우하는 행렬 곱셈에 최적화된 *텐서 코어*라는 두 종류의 *코어*가 있습니다.
 
-Modern GPUs organize hundreds of these SMs across the chip. For example, the [H100](https://developer.nvidia.com/blog/nvidia-hopper-architecture-in-depth/) SXM5 version (which is the GPU we're using on our cluster) contains 132 SMs. Each SM operates independently, executing groups of 32 threads called  *warps*  in lockstep. To help there, the SMs rely on another component, the  *warp schedulers*  **:**  By balancing instructions to different warps, they enable the SM to "hide" latency by switching between warps when one is held up. This  *SIMT*  (single instruction, multiple threads) execution model means all threads in a warp execute the same instruction simultaneously on different data. 
+최신 GPU 칩에는 이런 SM이 수백 개 있습니다. 예를 들어 우리 클러스터에서 사용하는 [H100](https://developer.nvidia.com/blog/nvidia-hopper-architecture-in-depth/) SXM5에는 SM이 132개 있습니다. 각 SM은 독립적으로 동작하며, 스레드 32개를 *워프*(warp)라는 단위로 묶어 한 단계씩 함께 실행합니다. 이때 *워프 스케줄러*가 여러 워프에 명령어를 고르게 배분해 주므로 SM은 한 워프가 대기하는 동안 다른 워프로 전환해 지연 시간을 ‘숨길’ 수 있습니다. 이런 *단일 명령어 다중 스레드*(SIMT) 실행 모델에서는 한 워프에 속한 모든 스레드가 각기 다른 데이터에 같은 명령어를 동시에 실행합니다.
 
 <Sidenote>
 
-Warps are named in reference to weaving, "the first parallel thread technology," according to [Lindholm et al., 2008](https://www.cs.cmu.edu/afs/cs/academic/class/15869-f11/www/readings/lindholm08_tesla.pdf). The equivalent of warps in other GPU programming models include [subgroups ](https://github.com/gpuweb/gpuweb/pull/4368) in WebGPU, [waves](https://microsoft.github.io/DirectX-Specs/d3d/HLSL_SM_6_6_WaveSize.html) in DirectX, and [simdgroups](https://developer.apple.com/documentation/metal/compute_passes/creating_threads_and_threadgroups#2928931) in Metal.
+[Lindholm 외(2008)](https://www.cs.cmu.edu/afs/cs/academic/class/15869-f11/www/readings/lindholm08_tesla.pdf)에 따르면 워프라는 이름은 ‘여러 실을 병렬로 다룬 최초의 기술’인 직조에서 따왔습니다. 다른 GPU 프로그래밍 모델에서 워프에 해당하는 개념으로는 WebGPU의 [서브그룹(subgroups)](https://github.com/gpuweb/gpuweb/pull/4368), DirectX의 [웨이브(waves)](https://microsoft.github.io/DirectX-Specs/d3d/HLSL_SM_6_6_WaveSize.html), Metal의 [SIMD 그룹(simdgroups)](https://developer.apple.com/documentation/metal/compute_passes/creating_threads_and_threadgroups#2928931)이 있습니다.
 </Sidenote>
 
-<HtmlEmbed frameless src="embeds/gpu-sm-architecture.html" caption="Multiple SMs within a single GPU (source: <a href='https://www.youtube.com/watch?v=ZQKMZIP3Fzg'>
+<HtmlEmbed frameless src="embeds/gpu-sm-architecture.html" caption="GPU 하나에 들어 있는 여러 SM(출처: <a href='https://www.youtube.com/watch?v=ZQKMZIP3Fzg'>
 
 https://www.youtube.com/watch?v=ZQKMZIP3Fzg</a>)."/>
 
 
-With hundreds of SMs each executing multiple warps concurrently, a single GPU can run tens of thousands of threads simultaneously. This massive parallelism is what enables GPUs to excel at the matrix operations that dominate deep learning workloads.
+SM 수백 개가 저마다 여러 워프를 동시에 실행하므로 GPU 하나로 스레드 수만 개를 한꺼번에 실행할 수 있습니다. GPU가 딥러닝 워크로드의 대부분을 차지하는 행렬 연산에 강한 이유가 바로 이런 대규모 병렬 처리 능력에 있습니다.
 
- **Precision matters**  when discussing FLOPs. Tensor Cores can operate at [different precisions](https://en.wikipedia.org/wiki/Floating-point_arithmetic#Other_notable_floating-point_formats) (FP64, FP32, FP16/BF16, FP8, FP4). The achievable throughput therefore varies dramatically, often by orders of magnitude, depending on the data type. Lower-precision formats enable higher throughput because they require less data movement and can pack more operations into the same silicon area. They were previously avoided because of training instabilities, but nowadays both training and inference are increasingly being pushed toward lower precision, reaching FP8 and FP4, thanks to a range of new techniques.
+FLOPs를 이야기할 때는 **정밀도가 중요합니다**. 텐서 코어는 FP64, FP32, FP16/BF16, FP8, FP4 등 [다양한 정밀도](https://en.wikipedia.org/wiki/Floating-point_arithmetic#Other_notable_floating-point_formats)로 연산할 수 있습니다. 따라서 데이터 타입에 따라 달성할 수 있는 처리량이 크게 달라지며, 흔히 몇 자릿수씩 차이가 납니다. 정밀도가 낮은 형식을 쓰면 옮겨야 할 데이터가 줄고 같은 면적의 칩에서 더 많은 연산을 처리할 수 있어 처리량이 늘어납니다. 예전에는 학습이 불안정해져 낮은 정밀도를 꺼렸지만, 요즘은 여러 새로운 기법 덕분에 학습과 추론 모두 정밀도를 점점 더 낮춰 FP8과 FP4까지 사용합니다.
 
 <Sidenote>
 
-If you want to learn more about our experience with FP8 mixed-precision training, check out the [Ultra-Scale Playbook](https://huggingface.co/spaces/nanotron/ultrascale-playbook).
+우리가 FP8 혼합 정밀도로 학습하면서 겪은 일이 더 궁금하다면 [Ultra-Scale Playbook](https://huggingface.co/spaces/nanotron/ultrascale-playbook)을 살펴보세요.
 </Sidenote>
 
-The following table shows theoretical peak performance (TFLOPs) across different NVIDIA GPU generations and precisions:
+다음 표는 NVIDIA GPU의 세대와 정밀도에 따른 이론상 최고 성능(TFLOPs)을 보여 줍니다.
 
-| Precision/GPU Type | A100 | H100 | H200 | B100 | B200 |
+| 정밀도/GPU 종류 | A100 | H100 | H200 | B100 | B200 |
 | --- | --- | --- | --- | --- | --- |
 | **FP64** | 9.7 | 34 | 34 | 40 | 40 |
 | **FP32** | 19.5 | 67 | 67 | 80 | 80 |
-| **FP16/BF16** | 312 | 990 | 990 | 1.750 | 2,250 |
+| **FP16/BF16** | 312 | 990 | 990 | 1,750 | 2,250 |
 | **FP8** | - | 3,960 | 3,960 | 4,500 | 5,000 |
 | **FP4** | - | - | - | 9,000 | 10,000 |
 
- *Source: NVIDIA, SemiAnalysis* 
+*출처: NVIDIA, SemiAnalysis*
 
-The dramatic increase in throughput at lower precision isn't just about raw speed; it reflects a fundamental shift in how we think about numerical computation. FP8 and FP4 enable models to perform more operations per  *watt*  and per  *second* , making them essential for both training and inference at scale. The H100's 3,960 TFLOPs at FP8 represents a 4× improvement over FP16/BF16, while the B200's 10,000 TFLOPs at FP4 pushes this even further.
+정밀도를 낮췄을 때 처리량이 크게 늘어나는 현상은 단순한 속도 향상을 넘어 수치 연산을 바라보는 관점이 근본적으로 달라졌음을 보여 줍니다. FP8과 FP4를 쓰면 모델이 *와트당*, *초당* 더 많은 연산을 수행할 수 있어 대규모 학습과 추론 모두에 필수적입니다. H100은 FP8에서 3,960 TFLOPs로 FP16/BF16보다 4배 높은 성능을 내고, B200은 FP4에서 10,000 TFLOPs로 한층 더 높은 성능을 냅니다.
 
-Note that these theoretical peak FLOPs represent the  *maximum computational throughput achievable under ideal conditions* , when all compute units are fully utilized and data is readily available. In practice, actual performance depends heavily on how well your workload can keep the compute units fed with data and whether your operations can be efficiently mapped to the available hardware.
+이론상 최고 FLOPs는 모든 연산 장치를 최대한 활용하고 필요한 데이터를 즉시 가져올 수 있는 *이상적인 조건에서 달성할 수 있는 최대 연산 처리량*입니다. 실제 성능은 워크로드를 실행할 때 연산 장치에 데이터를 얼마나 꾸준히 공급하는지, 또 각 연산을 가용 하드웨어에 얼마나 효율적으로 배치할 수 있는지에 크게 좌우됩니다.
 
-For SmolLM3, we were going to train on NVIDIA H100 80GB HBM3 GPUs, so we first wanted to test the H100's theoretical TFLOPs specifications against real-world performance. For this, we used the [SemiAnalysis GEMM benchmark](https://www.ray.so/#theme=prisma&darkMode=false&code=IyBBTUQgVklQIGltYWdlCmFsaWFzIGRydW49InN1ZG8gZG9ja2VyIHJ1biAtLXByaXZpbGVnZWQgLS1uZXR3b3JrPWhvc3QgLS1kZXZpY2U9L2Rldi9rZmQgLS1kZXZpY2U9L2Rldi9kcmkgLS1ncm91cC1hZGQgdmlkZW8gLS1jYXAtYWRkPVNZU19QVFJBQ0UgLS1zZWN1cml0eS1vcHQgc2VjY29tcD11bmNvbmZpbmVkIC0taXBjPWhvc3QgLS1zaG0tc2l6ZT0xOTI2IC0tcm0gLWl0IgpkcnVuIHNlbWlhbmFseXNpc3dvcmsvYW1kLW1hdG11bDpsYXRlc3QKRElTQUJMRV9BREROX0hJUF9MVD0wIFBZVE9SQ0hfVFVOQUJMRV9PUF9FTkFCTEVEPTEgcHl0aG9uIG1hdG11bC5weQoKI0FNRCBweXBpIG5pZ2h0bHkKZHJ1biBhbWQtbGF0ZXN0LXB5cGktbmlnaHRseS1tYXRtdWwKUFlUT1JDSF9UVU5BQkxFX09QX0VOQUJMRUQ9MSBweXRob24gbWF0bXVsLnB5CgojIEFNRCBweXBpIHN0YWJsZSBQeVRvcmNoIDIuNS4xCmRydW4gc2VtaWFuYWx5c2lzd29yay9hbWQtbGF0ZXN0LXB5cGktc3RhYmxlLW1hdG11bApQWVRPUkNIX1RVTkFCTEVfT1BfRU5BQkxFRD0xIHB5dGhvbiBtYXRtdWwucHkKCiMgTnZpZGlhIHN0YWJsZSAyNC4wOQphbGlhcyBkcnVuPSJkb2NrZXIgcnVuIC0tcm0gLWl0IC0tZ3B1cyBhbGwgLS1pcGM9aG9zdCAtLW5ldD1ob3N0IC0tc2htLXNpemU9MTkyNiIKZHJ1biBzZW1pYW5hbHlzaXN3b3JrL252aWRpYS1tYXRtdWw6bGF0ZXN0CnB5dGhvbiBtYXRtdWwucHkKCg&language=shell), which tests throughput on [real-world matrix multiplication shapes](https://newsletter.semianalysis.com/p/mi300x-vs-h100-vs-h200-benchmark-part-1-training#general-matrix-multiply-gemm-performance) from Meta's Llama 70B training.
+우리는 NVIDIA H100 80GB HBM3 GPU로 SmolLM3를 학습할 계획이어서 먼저 H100의 사양에 명시된 이론상 TFLOPs와 실제 성능을 비교해 보고 싶었습니다. 그래서 Meta가 Llama 70B를 학습할 때 [실제로 사용한 행렬 크기 조합](https://newsletter.semianalysis.com/p/mi300x-vs-h100-vs-h200-benchmark-part-1-training#general-matrix-multiply-gemm-performance)으로 행렬 곱셈 처리량을 측정하는 [SemiAnalysis의 GEMM 벤치마크](https://www.ray.so/#theme=prisma&darkMode=false&code=IyBBTUQgVklQIGltYWdlCmFsaWFzIGRydW49InN1ZG8gZG9ja2VyIHJ1biAtLXByaXZpbGVnZWQgLS1uZXR3b3JrPWhvc3QgLS1kZXZpY2U9L2Rldi9rZmQgLS1kZXZpY2U9L2Rldi9kcmkgLS1ncm91cC1hZGQgdmlkZW8gLS1jYXAtYWRkPVNZU19QVFJBQ0UgLS1zZWN1cml0eS1vcHQgc2VjY29tcD11bmNvbmZpbmVkIC0taXBjPWhvc3QgLS1zaG0tc2l6ZT0xOTI2IC0tcm0gLWl0IgpkcnVuIHNlbWlhbmFseXNpc3dvcmsvYW1kLW1hdG11bDpsYXRlc3QKRElTQUJMRV9BREROX0hJUF9MVD0wIFBZVE9SQ0hfVFVOQUJMRV9PUF9FTkFCTEVEPTEgcHl0aG9uIG1hdG11bC5weQoKI0FNRCBweXBpIG5pZ2h0bHkKZHJ1biBhbWQtbGF0ZXN0LXB5cGktbmlnaHRseS1tYXRtdWwKUFlUT1JDSF9UVU5BQkxFX09QX0VOQUJMRUQ9MSBweXRob24gbWF0bXVsLnB5CgojIEFNRCBweXBpIHN0YWJsZSBQeVRvcmNoIDIuNS4xCmRydW4gc2VtaWFuYWx5c2lzd29yay9hbWQtbGF0ZXN0LXB5cGktc3RhYmxlLW1hdG11bApQWVRPUkNIX1RVTkFCTEVfT1BfRU5BQkxFRD0xIHB5dGhvbiBtYXRtdWwucHkKCiMgTnZpZGlhIHN0YWJsZSAyNC4wOQphbGlhcyBkcnVuPSJkb2NrZXIgcnVuIC0tcm0gLWl0IC0tZ3B1cyBhbGwgLS1pcGM9aG9zdCAtLW5ldD1ob3N0IC0tc2htLXNpemU9MTkyNiIKZHJ1biBzZW1pYW5hbHlzaXN3b3JrL252aWRpYS1tYXRtdWw6bGF0ZXN0CnB5dGhvbiBtYXRtdWwucHkKCg&language=shell)를 사용했습니다.
 
-The following table shows achieved TFLOPs on H100 80GB GPUs depending on precision and matrix shape from the Llama 70B training workload:
+다음 표는 Llama 70B 학습 워크로드에서 가져온 행렬 크기 조합과 정밀도에 따라 H100 80GB GPU에서 실제로 달성한 TFLOPs를 보여 줍니다.
 
 <Wide>
 
-| Shape (M, N, K) | FP64 torch.matmul | FP32 torch.matmul | FP16 torch.matmul | BF16 torch.matmul | FP8 TE.Linear (autocast, bias=False) | FP8 torch._scaled_mm (e5m2/e4m3fn) | FP8 torch._scaled_mm (e4m3) |
+| 행렬 크기 (M, N, K) | FP64 torch.matmul | FP32 torch.matmul | FP16 torch.matmul | BF16 torch.matmul | FP8 TE.Linear (autocast, bias=False) | FP8 torch._scaled_mm (e5m2/e4m3fn) | FP8 torch._scaled_mm (e4m3) |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | (16384, 8192, 1280) | 51.5 TFLOPs | 364.5 TFLOPs | 686.5 TFLOPs | 714.5 TFLOPs | 837.6 TFLOPs | 1226.7 TFLOPs | 1209.7 TFLOPs |
 | (16384, 1024, 8192) | 56.1 TFLOPs | 396.1 TFLOPs | 720.0 TFLOPs | 757.7 TFLOPs | 547.3 TFLOPs | 1366.2 TFLOPs | 1329.7 TFLOPs |
@@ -4344,148 +4344,148 @@ The following table shows achieved TFLOPs on H100 80GB GPUs depending on precisi
 | (8192, 8192, 8192) | 51.4 TFLOPs | 372.7 TFLOPs | 724.9 TFLOPs | 729.4 TFLOPs | 1029.1 TFLOPs | 1404.4 TFLOPs | 1397.5 TFLOPs |
 </Wide>
 
- **Validating Theoretical Performance** 
+**이론상 최고 성능 검증하기**
 
-Our experiments revealed the gap between theoretical peaks and achievable performance. For  **FP64 Tensor Core**  operations, we achieved 49–56 TFLOPs, representing 74–84% of the theoretical peak (67 TFLOPs). For  **TF32**  (TensorFloat-32, which PyTorch uses by default for FP32 tensors on Tensor Cores), we achieved 356–396 TFLOPs, representing 72–80% of the theoretical peak (~495 TFLOPs dense). While these results indicate excellent hardware utilization, these precisions are rarely used in modern deep learning training: FP64 due to its computational cost, and TF32 because lower precisions like BF16 and FP8 offer better performance.
-
-<Sidenote>
-
-[NVIDIA specs](https://www.nvidia.com/en-us/data-center/h100/) often list sparse performance (989 TFLOPs for TF32), which assumes 2:4 structured sparsity patterns. Dense operations, which our benchmark tests, achieve roughly half the sparse peak (~495 TFLOPs).
-</Sidenote>
-
-For  **BF16**  operations, we consistently achieved 714–758 TFLOPs across different matrix shapes, representing approximately 72–77% of the H100's theoretical 990 TFLOPs peak. This is, in practice, an excellent utilization rate for a real-world workload!
-
-<Note title="Model FLOPs utilization" emoji="📊" variant="info">
-
-<p>While kernel benchmarks measure raw TFLOPs, end-to-end training efficiency is captured by model FLOPs utilization (MFU): the ratio of useful model computation to theoretical peak hardware performance.</p>
-
-<p>Our BF16 matmul benchmarks showed we achieved 72–77% of the H100's theoretical peak. This represents the upper bound for what's achievable at the kernel level for our setup. End-to-end training MFU will necessarily be lower due to more complex non-matmul operations, communication overhead, and other auxiliary computations.</p>
-
-<p><b>State-of-the-art MFU in training</b>: Meta achieved 38–41% when training Llama 3 405B, while DeepSeek-V3 reached ~20–30% on GPUs with tighter communication bottlenecks related to the MoE architecture. For SmolLM3, we achieved ~30% MFU, as you'll see later. Much of the gap comes from internode communication overhead in distributed training. Given our kernel-level ceiling of ~77%, these end-to-end numbers represent roughly 50–55% efficiency relative to achievable matmul performance. Inference workloads can reach higher MFU (>70%, closer to raw matmul performance), though published results from production deployments are scarce.</p>
-</Note>
-
-The  **FP8**  results are more nuanced. Let's look at our results on three different matrix multiplication methods/kernels.
+실험을 통해 이론상 최고 성능과 실제로 낼 수 있는 성능 사이의 차이를 확인했습니다. **FP64 텐서 코어** 연산에서는 이론상 최고 성능인 67 TFLOPs의 74-84%에 해당하는 49-56 TFLOPs를 달성했습니다. PyTorch가 텐서 코어에서 FP32 텐서를 처리할 때 기본으로 사용하는 **TF32**(TensorFloat-32)에서는 밀집 연산 기준 이론상 최고 성능인 약 495 TFLOPs의 72-80%에 해당하는 356-396 TFLOPs를 달성했습니다. 두 경우 모두 하드웨어 활용률은 뛰어났지만, FP64는 연산 비용이 높고 TF32는 정밀도가 더 낮은 BF16이나 FP8보다 성능이 떨어져 요즘 딥러닝 학습에서는 둘 다 거의 쓰지 않습니다.
 
 <Sidenote>
 
-A <a href="https://modal.com/gpu-glossary/device-software/kernel">kernel</a> is the unit of CUDA code.
+[NVIDIA의 사양표](https://www.nvidia.com/en-us/data-center/h100/)에는 2:4 구조적 희소성 패턴을 가정한 희소 연산 성능이 자주 나오며, TF32의 경우 989 TFLOPs입니다. 우리가 벤치마크한 밀집 연산의 최고 성능은 약 495 TFLOPs로 희소 연산 최고 성능의 절반 정도입니다.
 </Sidenote>
 
-Using PyTorch's  `torch._scaled_mm`  kernel with e4m3 precision, we achieved 1,210–1,457 TFLOPs depending on the matrix shape, or roughly 31–37% of the theoretical 3,960 TFLOPs peak. Why? This lower utilization percentage (in FP8) actually doesn't indicate poor performance; rather, it reflects that these operations become increasingly memory-bound as compute throughput grows. The Tensor Cores can process FP8 data faster than the memory system can deliver it, making memory bandwidth the limiting factor.
+**BF16** 연산에서는 행렬 크기 조합을 바꿔도 일관되게 714-758 TFLOPs를 달성했는데, 이는 H100의 이론상 최고 성능인 990 TFLOPs의 약 72-77%입니다. 실제 워크로드에서 이 정도면 활용률이 아주 뛰어난 편입니다!
 
-[Transformer Engine's](https://github.com/NVIDIA/TransformerEngine)  `TE.Linear`  achieved 547–1,121 TFLOPs depending on the shape, while  `torch._scaled_mm`  consistently delivered higher throughput. This highlights an important lesson:  *Kernel implementation matters, and the choice of API can impact performance by 2–3× even when targeting the same hardware capabilities.* 
+<Note title="모델 FLOPs 활용률" emoji="📊" variant="info">
 
-For SmolLM3's training, these practical measurements helped us set realistic throughput expectations. When planning your own training runs, be sure to use the achievable numbers rather than theoretical peaks.
+<p>커널 벤치마크로는 순수 연산 성능을 TFLOPs로 측정하고, 전체 학습 과정의 효율은 하드웨어의 이론상 최고 성능 중 실제 모델 연산에 쓰인 비율인 모델 FLOPs 활용률(MFU)로 측정합니다.</p>
 
-<Note title="Compute capability" emoji="🔧" variant="info">
+<p>우리가 BF16 행렬 곱셈 벤치마크로 측정한 성능은 H100의 이론상 최고 성능 대비 72-77%였습니다. 이 수치가 우리 환경에서 달성할 수 있는 커널 성능의 상한입니다. 전체 학습 과정에서는 행렬 곱셈 이외의 더 복잡한 연산과 통신 오버헤드, 기타 보조 연산 때문에 MFU가 이보다 낮을 수밖에 없습니다.</p>
 
-<p>Besides choosing the right kernel API, we also need to ensure those kernels are compiled for the right hardware generation.  *Compute capability (CC)*  is NVIDIA's versioning system that abstracts physical GPU details from the PTX instruction set. It determines which instructions and features your GPU supports.</p>
-
-<p><b>Why this matters:</b> Kernels compiled for a specific compute capability may not run on older hardware, and you might miss optimizations if your code isn't compiled for your target GPU's CC. Even worse, frameworks can silently select suboptimal kernels—we discovered PyTorch selecting sm_75 kernels (compute capability 7.5, designed for Turing GPUs) on our H100s, causing mysterious slowdowns. A <a href="https://discuss.pytorch.org/t/performance-issue-torch-matmul-selecting-cutlass-sm75-kernel-for-a100/220682/3" target="_blank">similar issue</a> is documented in the PyTorch community, where frameworks often default to older, more compatible kernels rather than optimal ones. This seemingly minor detail can mean the difference between getting 720 TFLOPs or 500 TFLOPs from the same hardware.</p>
-
-<p>When using precompiled libraries or custom kernels, always verify they're built for your hardware's compute capability to ensure compatibility and optimal performance. For example, `sm90_xmma_gemm_..._cublas` indicates a kernel compiled for SM 9.0 (compute capability 9.0, used by the H100).</p>
-
-<p>You can check your GPU's compute capability with `nvidia-smi --query-gpu=compute_cap` or find the technical specifications in the <a href="https://docs.nvidia.com/cuda/cuda-c-programming-guide/index.html#compute-capabilities" target="_blank">Compute Capability section</a> of the NVIDIA CUDA C Programming Guide.</p>
+<p><b>최첨단 모델 학습 시 MFU</b>를 살펴보면 Meta는 Llama 3 405B를 학습할 때 38-41%를 달성했고, MoE 아키텍처로 인해 GPU 간 통신 병목이 더 심했던 DeepSeek-V3는 약 20-30%에 이르렀습니다. 뒤에서 살펴보겠지만 우리는 SmolLM3를 학습할 때 약 30%의 MFU를 달성했습니다. 이 격차의 상당 부분은 분산 학습 시 노드 간 통신 오버헤드에서 비롯됩니다. 우리 환경에서 커널 수준의 상한이 약 77%라는 점을 감안하면, 전체 학습 과정의 효율은 실제 달성 가능한 행렬 곱셈 성능의 약 50-55%에 해당합니다. 추론 워크로드에서는 순수 행렬 곱셈 성능에 한층 가까운 MFU(>70%)를 달성할 수도 있지만, 실제 서비스 환경에서 측정해 공개한 결과는 드뭅니다.</p>
 </Note>
 
-As we've seen, GPU memory seems to become a bottleneck when computations get too fast at a low precision. Let's take a closer look at how GPU memory works and what causes bottlenecks to occur.
+**FP8** 결과는 해석이 조금 더 까다롭습니다. 서로 다른 세 가지 방식으로 행렬 곱셈을 구현한 커널의 실행 결과를 살펴보겠습니다.
 
-#### GPU Memory Hierarchy: From Registers to HBM
+<Sidenote>
+
+<a href="https://modal.com/gpu-glossary/device-software/kernel">커널</a>은 CUDA 코드의 실행 단위입니다.
+</Sidenote>
+
+PyTorch의 `torch._scaled_mm` 커널을 e4m3 정밀도로 실행했을 때 행렬 크기 조합에 따라 1,210-1,457 TFLOPs를 달성했는데, 이는 이론상 최고 성능인 3,960 TFLOPs의 약 31-37%입니다. 왜 그럴까요? FP8에서 활용률이 이렇게 낮게 나온 이유는 성능이 나빠서가 아니라 연산 처리량이 늘수록 이 연산에서 메모리 병목이 심해지기 때문입니다. 텐서 코어가 FP8 데이터를 처리하는 속도가 메모리 시스템에서 데이터를 공급하는 속도보다 빠르다 보니 메모리 대역폭이 성능을 제한합니다.
+
+[Transformer Engine](https://github.com/NVIDIA/TransformerEngine)의 `TE.Linear`는 행렬 크기 조합에 따라 547-1,121 TFLOPs를 달성했고, `torch._scaled_mm`은 어느 조합에서나 더 높은 처리량을 기록했습니다. 여기서 얻은 중요한 교훈은 *커널 구현 방식이 성능을 좌우하며 같은 하드웨어 기능을 쓰더라도 API 선택에 따라 성능이 2-3배까지 달라질 수 있다*는 점입니다.
+
+이런 실측값 덕분에 우리는 SmolLM3를 학습할 때 어느 정도의 처리량을 기대할 수 있을지 현실적으로 가늠할 수 있었습니다. 여러분도 학습 계획을 세울 때는 이론상 최고 성능보다 실제로 달성할 수 있는 수치를 기준으로 삼으세요.
+
+<Note title="컴퓨팅 능력(Compute Capability)" emoji="🔧" variant="info">
+
+<p>적절한 커널 API를 선택했다면 해당 하드웨어 세대에 맞게 커널을 컴파일했는지도 확인해야 합니다. *컴퓨팅 능력*(CC)은 GPU의 물리적인 세부 사항을 PTX 명령어 집합과 분리해 추상화하는 NVIDIA의 버전 체계입니다. GPU가 지원하는 명령어와 기능은 이 버전에 따라 결정됩니다.</p>
+
+<p><b>컴퓨팅 능력이 중요한 이유</b>는 특정 CC에 맞춰 컴파일한 커널이 구형 하드웨어에서는 실행되지 않을 수 있고, 대상 GPU의 CC에 맞춰 코드를 컴파일하지 않으면 최적화 기회를 놓칠 수도 있기 때문입니다. 더 큰 문제는 프레임워크가 아무런 경고 없이 성능이 떨어지는 커널을 선택할 수도 있다는 점인데, 우리도 H100에서 원인 모를 속도 저하를 겪다가 PyTorch가 Turing GPU용으로 설계된 CC 7.5의 sm_75 커널을 선택한 사실을 발견했습니다. PyTorch 커뮤니티에도 <a href="https://discuss.pytorch.org/t/performance-issue-torch-matmul-selecting-cutlass-sm75-kernel-for-a100/220682/3" target="_blank">비슷한 사례</a>가 보고됐는데, 프레임워크가 최적의 커널보다 호환성이 더 좋은 구형 커널을 기본으로 선택하는 일이 종종 있습니다. 사소해 보이는 이 차이로 같은 하드웨어에서 720 TFLOPs가 나오기도 하고 500 TFLOPs가 나오기도 합니다.</p>
+
+<p>미리 컴파일된 라이브러리나 직접 만든 커널을 사용할 때는 호환성을 확보하고 최적의 성능을 내도록 사용 중인 하드웨어의 CC에 맞춰 빌드했는지 항상 확인하세요. 예를 들어 `sm90_xmma_gemm_..._cublas`는 H100에 쓰이는 CC 9.0에 해당하는 SM 9.0용으로 컴파일한 커널이라는 뜻입니다.</p>
+
+<p>`nvidia-smi --query-gpu=compute_cap` 명령어로 GPU의 CC를 확인하거나 NVIDIA CUDA C Programming Guide의 <a href="https://docs.nvidia.com/cuda/cuda-c-programming-guide/index.html#compute-capabilities" target="_blank">Compute Capability 절</a>에서 기술 사양을 찾아볼 수 있습니다.</p>
+</Note>
+
+앞서 봤듯이 낮은 정밀도에서 연산 속도가 지나치게 빨라지면 GPU 메모리에서 병목이 생기는 듯합니다. GPU 메모리가 어떻게 작동하고 무엇 때문에 병목이 생기는지 자세히 살펴보겠습니다.
+
+#### 레지스터부터 HBM까지 살펴보는 GPU 메모리 계층 구조
 
 <Note>
 
-<b>TL;DR:</b> GPUs organize memory in a hierarchy from fast but small (registers, shared memory) to slow but large (HBM main memory). Understanding this hierarchy is critical because modern AI is often memory-bound: The bottleneck is moving data, not computing on it. Operator fusion (like Flash Attention) achieves 2–4× speedups by keeping intermediate results in fast on-chip memory instead of writing to slow HBM. Benchmarks show the H100's HBM3 delivers ~3 TB/s in practice, matching theoretical specs for large transfers.
+<b>요약:</b> GPU 메모리는 레지스터와 공유 메모리처럼 빠르지만 용량이 작은 메모리부터 주 메모리인 HBM처럼 느리지만 용량이 큰 메모리까지 계층을 이룹니다. 오늘날 AI에서는 연산 자체보다 데이터 이동에 더 많은 시간이 걸리는 메모리 병목이 자주 발생하므로 이 계층 구조를 이해하는 일이 중요합니다. Flash Attention과 같은 연산자 융합(operator fusion) 기법을 쓰면 중간 결과를 느린 HBM에 쓰지 않고 빠른 온칩 메모리에 보관해 속도를 2-4배 높일 수 있습니다. 벤치마크 결과 H100의 HBM3는 대용량 데이터를 전송할 때 이론상 사양과 맞먹는 약 3 TB/s의 실제 대역폭을 냈습니다.
 </Note>
 
-Understanding the GPU memory hierarchy is crucial for writing high-performance kernels. To make calculations, GPUs need to read from/write to memory, so it's important to know at what speed these transfers happen. 
+고성능 커널을 작성하려면 GPU 메모리 계층 구조를 이해하는 일이 중요합니다. GPU가 연산을 수행하려면 메모리에서 데이터를 읽고 메모리에 데이터를 써야 하므로, 이때 데이터를 얼마나 빠르게 전송할 수 있는지 알아야 합니다.
 
-To visualize how memory operations flow through a GPU in practice, let's first look at the [Memory Chart from NVIDIA Nsight Compute](https://docs.nvidia.com/nsight-compute/ProfilingGuide/index.html#memory-chart), a profiling graph that provides a graphical representation of how data moves between different memory units for any kernel of your choice:
+먼저 [NVIDIA Nsight Compute의 메모리 차트](https://docs.nvidia.com/nsight-compute/ProfilingGuide/index.html#memory-chart)라는 프로파일링 그래프로 원하는 커널을 실행할 때 GPU의 여러 메모리 장치 사이에서 데이터가 실제로 어떻게 이동하는지 눈으로 확인해 보겠습니다.
 
-<Reference caption="Memory Chart showing data flow through the GPU memory hierarchy during FP64 matrix multiplication on an H100.">
+<Reference caption="H100에서 FP64 행렬 곱셈을 수행할 때 GPU 메모리 계층을 따라 데이터가 어떻게 흐르는지 보여 주는 메모리 차트.">
 
-<Image src={image_2881384e_bcac_80d6_84fe_d705cb1eae0a} alt="Image" />
+<Image src={image_2881384e_bcac_80d6_84fe_d705cb1eae0a} alt="행렬 곱셈 중 메모리 장치 사이의 데이터 흐름과 포트 활용률을 보여 주는 차트" />
 </Reference>
 
-In general, a Memory Chart shows both  *logical units*  (in green), like Global, Local, Texture, Surface, and Shared, and  *physical units*  (in blue), like L1/TEX Cache, Shared Memory, L2 Cache, and Device Memory. Links between units represent the number of instructions (Inst) or requests (Req) happening between units, with colors indicating the percentage of peak utilization: from unused (0%) to operating at peak performance (100%). 
+일반적으로 메모리 차트에서는 Global, Local, Texture, Surface, Shared 같은 *논리 장치*를 녹색으로, L1/TEX Cache, Shared Memory, L2 Cache, Device Memory 같은 *물리 장치*를 파란색으로 표시합니다. 장치 사이의 연결선은 오가는 명령어(Inst)나 요청(Req)의 수를 나타내고, 선의 색상은 전혀 사용하지 않는 상태(0%)부터 최고 성능으로 동작하는 상태(100%)까지 최대치 대비 활용률을 나타냅니다.
 
-You can generate this Memory Chart for any kernel using [NVIDIA Nsight Compute](https://docs.nvidia.com/nsight-compute/ProfilingGuide/index.html):
+[NVIDIA Nsight Compute](https://docs.nvidia.com/nsight-compute/ProfilingGuide/index.html)를 사용하면 다음과 같이 원하는 커널의 메모리 차트를 만들 수 있습니다.
 
 ```bash
 ## Profile a specific kernel with memory workload analysis
 ncu --set full --kernel-name "your_kernel_name" --launch-skip 0 --launch-count 1 python your_script.py
 ## Once profiling is complete, open the results in the Nsight Compute GUI to view the Memory Chart
 ```
-It provides several key insights:
+이 차트에서 몇 가지 중요한 정보를 얻을 수 있습니다.
 
--  **Bottleneck identification:**  Saturated links (shown in red/orange) indicate where data movement is constrained.
--  **Cache efficiency:**  Hit rates for L1/TEX and L2 caches reveal how well your kernel utilizes the memory hierarchy.
--  **Memory access patterns:**  The flow between logical and physical units shows whether your kernel has good spatial/temporal locality.
--  **Port utilization:**  Individual memory ports may be saturated even when aggregate bandwidth appears underutilized.
+-  **병목 지점 파악:** 빨간색이나 주황색으로 표시된 포화 상태의 연결선을 보면 어디서 데이터 이동이 제한되는지 알 수 있습니다.
+-  **캐시 효율:** L1/TEX 캐시와 L2 캐시의 적중률을 보면 커널이 메모리 계층 구조를 얼마나 잘 활용하는지 알 수 있습니다.
+-  **메모리 접근 패턴:** 논리 장치와 물리 장치 사이의 데이터 흐름을 보면 커널의 공간적·시간적 지역성이 좋은지 알 수 있습니다.
+-  **포트 활용률:** 전체 대역폭에 여유가 있어 보여도 개별 메모리 포트는 이미 포화 상태일 수 있습니다.
 
-In our specific case, you can see how kernel instructions flow through the memory hierarchy (for FP64 matrix multiplications on our hardware): Global load instructions generate requests to the L1/TEX cache, which may hit or miss and generate further requests to L2, which ultimately accesses device memory (HBM) on misses. The colored rectangles inside units show port utilization; even if individual links operate below peak, the shared data port may be saturated.
+우리 하드웨어에서 FP64 행렬 곱셈을 수행할 때 커널 명령어가 메모리 계층을 따라 처리되는 과정을 보면, 전역 메모리 로드 명령어가 L1/TEX 캐시에 요청을 보내고 여기서 적중하지 않으면 L2 캐시에 다시 요청하며 여기서도 찾지 못하면 결국 디바이스 메모리인 HBM에 접근합니다. 각 장치 안의 색칠된 직사각형은 포트 활용률을 나타내며, 개별 연결선의 사용량이 최대치에 이르지 않아도 공유 데이터 포트는 포화 상태일 수 있습니다.
 
-Let's explore the underlying memory hierarchy that makes this chart possible. Modern GPUs organize memory in a hierarchy that balances speed, capacity, and cost, a design dictated by fundamental physics and circuit constraints.
+이제 이 차트의 바탕이 되는 메모리 계층 구조를 살펴보겠습니다. 최신 GPU는 물리 법칙과 회로의 제약에 따라 속도와 용량, 비용 사이에서 균형을 이루도록 메모리를 여러 계층으로 구성합니다.
 
-<Note title="Optimizing memory hierarchy access" emoji="💡" variant="tip">
+<Note title="메모리 계층별 접근 최적화" emoji="💡" variant="tip">
 
-For optimal performance, aim to minimize traffic to slower memory tiers (HBM) while maximizing utilization of faster tiers (shared memory, registers).
+최적의 성능을 내려면 느린 계층인 HBM으로 오가는 데이터는 최대한 줄이고 빠른 계층인 공유 메모리와 레지스터는 최대한 활용하세요.
 </Note>
 
-<Reference caption="Memory hierarchy of the H100 (SXM5) GPU (source: <a href='https://www.aleksagordic.com/blog/matmul'>Inside NVIDIA GPUs,</a> by Aleksa Gordić).">
+<Reference caption="H100(SXM5) GPU의 메모리 계층 구조(출처: Aleksa Gordić의 <a href='https://www.aleksagordic.com/blog/matmul'>Inside NVIDIA GPUs</a>).">
 
-<Image src={image_2881384e_bcac_801d_9f3d_c875181b9dd1} alt="Image" />
+<Image src={image_2881384e_bcac_801d_9f3d_c875181b9dd1} alt="디바이스 메모리부터 캐시와 공유 메모리를 거쳐 레지스터까지 각 계층의 용량과 대역폭을 비교한 피라미드" />
 </Reference>
 
-At the bottom of this hierarchy sits  **HBM (High Bandwidth Memory):** the GPU's main memory, also called  *global memory*  or  *device memory* . The H100 features HBM3 with a theoretical bandwidth of 3.35 TB/s. HBM is the largest but slowest tier in the memory hierarchy.
+계층의 맨 아래에는 GPU의 주 메모리인 **고대역폭 메모리**(HBM)가 있으며, *전역 메모리* 또는 *디바이스 메모리*라고도 부릅니다. H100에는 이론상 대역폭이 3.35 TB/s인 HBM3가 탑재되어 있습니다. 메모리 계층 중에서 HBM은 용량이 가장 크지만 속도는 가장 느립니다.
 
-Moving up the hierarchy toward the compute units, we find progressively faster but smaller memory tiers:
+연산 장치에 가까운 상위 계층으로 올라갈수록 메모리 속도는 빨라지고 용량은 작아집니다.
 
--  **L2 cache:**  A large SRAM-based cache shared across the GPU, typically several tens of megabytes. On the H100, this is 50 MB with a bandwidth of ~13 TB/s.
--  **L1 cache and shared memory (SMEM):**  Each Streaming Multiprocessor has its own L1 cache and programmer-managed shared memory, which share the same physical SRAM storage. On the H100, this combined space is 256 KB per SM with a bandwidth of ~31 TB/s per SM.
--  **Register memory (RMEM):**  At the top of the hierarchy, registers are the fastest storage, located directly next to compute units. Registers are private to individual threads and provide effective bandwidth on the order of 100 TB/s per SM.
+-  **L2 캐시:** GPU 전체가 공유하는 SRAM 기반의 대용량 캐시로, 용량은 보통 수십 메가바이트입니다. H100에서는 용량이 50 MB이고 대역폭은 약 13 TB/s입니다.
+-  **L1 캐시와 공유 메모리(SMEM):** 각 SM에는 자체 L1 캐시와 프로그래머가 직접 관리하는 공유 메모리가 있으며, 둘은 물리적으로 같은 SRAM 공간을 나눠 씁니다. H100에서 이 공간의 합산 용량은 SM당 256 KB이고 대역폭은 SM당 약 31 TB/s입니다.
+-  **레지스터 메모리(RMEM):** 계층의 맨 위에 있는 레지스터는 연산 장치 바로 옆에 자리한 가장 빠른 저장 공간입니다. 레지스터는 각 스레드가 독점해서 사용하며 실효 대역폭은 SM당 100 TB/s 수준입니다.
 
-This hierarchy exists because SRAM (used for caches and registers) is fast but physically large and expensive, while DRAM (used for HBM) is dense and cheap but slower. The result: Fast memory comes in small quantities close to compute, backed by progressively larger pools of slower memory further away.
+이렇게 계층을 나누는 이유는 캐시와 레지스터에 쓰이는 SRAM은 빠르지만 물리적으로 크고 비싼 반면, HBM에 쓰이는 DRAM은 집적도가 높고 저렴하지만 더 느리기 때문입니다. 그래서 연산 장치 가까이에는 빠른 메모리를 조금만 두고, 멀어질수록 더 느린 메모리를 더 많이 배치합니다.
 
- **Why This Matters** 
+**메모리 계층 구조가 중요한 이유**
 
-Understanding this hierarchy is essential for kernel optimization. The key insight is that memory-bound operations are limited by how fast you can move data, not how fast you can compute. As [Horace He](https://upload.wikimedia.org/wikipedia/commons/b/b2/Hausziege_04.jpg) explains in ["Making Deep Learning Go Brrrr from First Principles,"](https://horace.io/brrr_intro.html) *load from memory → multiply by itself twice → write to memory*  takes essentially the same time as  *load from memory → multiply by itself once → write to memory.*  The computation is "free" compared to the memory access.
+커널을 최적화하려면 이 계층 구조를 꼭 이해해야 합니다. 핵심은 메모리 병목이 있는 연산에서는 계산 속도보다 데이터 이동 속도가 성능을 좌우한다는 점입니다. [Horace He](https://upload.wikimedia.org/wikipedia/commons/b/b2/Hausziege_04.jpg)가 [「Making Deep Learning Go Brrrr from First Principles」](https://horace.io/brrr_intro.html)에서 설명하듯이, *메모리에서 읽기 → 자기 자신과 두 번 곱하기 → 메모리에 쓰기*와 *메모리에서 읽기 → 자기 자신과 한 번 곱하기 → 메모리에 쓰기*는 걸리는 시간이 사실상 같습니다. 메모리에 접근하는 비용에 비하면 연산은 ‘공짜’인 셈입니다.
 
-This is why  *operator fusion*  is so powerful: By combining multiple operations into a single kernel, you can keep intermediate results in fast SRAM instead of writing them back to slow HBM between operations. Flash Attention is a perfect example of this principle in action.
+*연산자 융합*이 이토록 효과적인 이유는 여러 연산을 커널 하나로 합치면 연산 사이마다 중간 결과를 느린 HBM에 다시 쓰지 않고 빠른 SRAM에 보관할 수 있기 때문입니다. 이 원리를 실제로 적용한 대표적인 예가 Flash Attention입니다.
 
-<Note title="Flash Attention: A case study in memory hierarchy optimization" emoji="⚡" variant="info">
+<Note title="Flash Attention으로 살펴보는 메모리 계층 구조 최적화" emoji="⚡" variant="info">
 
-<p>Standard attention implementations are memory-bound because they materialize the full attention matrix in HBM:</p>
+<p>일반적인 어텐션 구현에서는 다음과 같이 전체 어텐션 행렬을 HBM에 만들어 저장하기 때문에 메모리 병목이 생깁니다.</p>
 
 <ol>
-  <li>Compute <code>Q @ K^T</code> → write  *N* × *N*  attention scores to HBM</li>
-  <li>Apply softmax → read from HBM, compute, write back to HBM</li>
-  <li>Multiply by V → read attention scores from HBM again</li>
+  <li><code>Q @ K^T</code> 계산 → *N* × *N*개의 어텐션 점수를 HBM에 쓰기</li>
+  <li>소프트맥스 적용 → HBM에서 읽고 계산한 뒤 HBM에 다시 쓰기</li>
+  <li>V와 곱하기 → HBM에서 어텐션 점수 다시 읽기</li>
 </ol>
 
-<p>Flash Attention achieves its 2–4× speedup by  *fusing these operations*  and keeping intermediate results in SRAM:</p>
+<p>Flash Attention은 다음과 같이 *이 연산들을 융합*하고 중간 결과를 SRAM에 보관해 속도를 2-4배 높입니다.</p>
 
 <ul>
-  <li>Instead of computing the full attention matrix, it processes attention in tiles that fit in SRAM.</li>
-  <li>Intermediate attention scores never leave the fast on-chip memory.</li>
-  <li>Only the final output is written back to HBM.</li>
+  <li>어텐션 행렬 전체를 한꺼번에 계산하지 않고 SRAM에 들어갈 크기의 타일 단위로 어텐션을 처리합니다.</li>
+  <li>중간 단계의 어텐션 점수는 빠른 온칩 메모리를 한 번도 벗어나지 않습니다.</li>
+  <li>최종 출력만 HBM에 다시 씁니다.</li>
 </ul>
 
-<p><b>The result:</b> Flash Attention reduces HBM accesses from  *O* ( *N* ²) to  *O* ( *N* ), transforming a memory-bound operation into one that better utilizes the GPU's compute capabilities. This is the essence of efficient kernel design:  *minimize slow memory movement, maximize fast computation* .</p>
+<p><b>결과적으로</b> Flash Attention은 HBM 접근 횟수를 *O* ( *N* ²)에서 *O* ( *N* )으로 줄여, 메모리 병목에 묶여 있던 연산을 GPU의 연산 능력을 더 잘 활용하는 연산으로 바꿉니다. *느린 메모리와 주고받는 데이터는 최소화하고 빠른 연산은 최대한 활용하는 것*이 효율적인 커널 설계의 핵심입니다.</p>
 </Note>
 
- **Example: Validating Our HBM3 Bandwidth in Practice** 
+**예시: HBM3의 실제 대역폭 검증하기**
 
-Now that we understand the memory hierarchy, let's put theory into practice and validate the actual bandwidth on our H100 GPUs! This is where benchmarking tools become essential.
+이제 메모리 계층 구조를 이해했으니 이론을 실제로 적용해 우리 H100 GPU의 대역폭을 직접 확인해 봅시다! 이때 꼭 필요한 것이 벤치마크 도구입니다.
 
- **NVBandwidth**  is NVIDIA's open source benchmarking tool, designed specifically for measuring bandwidth and latency across GPU systems. It evaluates data transfer rates for various memory copy patterns—host-to-device, device-to-host, and device-to-device—using both copy engines and kernel-based methods. The tool is particularly valuable for assessing inter-GPU communication (for example, via [NVLink](https://en.wikipedia.org/wiki/NVLink) and [PCIe](https://fr.wikipedia.org/wiki/PCI_Express)) and validating system performance in multi-GPU environments.
+**NVBandwidth**는 NVIDIA가 GPU 시스템 전반의 대역폭과 지연 시간을 측정하기 위해 만든 오픈 소스 벤치마크 도구입니다. 복사 엔진과 커널을 각각 사용해 호스트에서 디바이스로, 디바이스에서 호스트로, 디바이스에서 디바이스로 복사하는 등 여러 메모리 복사 방식의 데이터 전송 속도를 측정합니다. 특히 [NVLink](https://en.wikipedia.org/wiki/NVLink)나 [PCIe](https://fr.wikipedia.org/wiki/PCI_Express) 등을 통한 GPU 간 통신을 평가하고 여러 GPU를 사용하는 환경에서 시스템 성능을 검증할 때 유용합니다.
 
-You can install NVBandwidth from [NVIDIA's GitHub repository](https://github.com/NVIDIA/nvbandwidth). It outputs detailed bandwidth matrices showing how efficiently data transfers between different devices, making it ideal for diagnosing performance bottlenecks and verifying healthy GPU interconnects.
+NVBandwidth는 [NVIDIA의 GitHub 저장소](https://github.com/NVIDIA/nvbandwidth)에서 설치할 수 있습니다. 디바이스 간 데이터 전송 효율을 대역폭 행렬로 상세히 보여 주므로 성능 병목을 진단하고 GPU 인터커넥트가 정상적으로 작동하는지 확인하기에 좋습니다.
 
-We can use this tool to measure our H100's local memory bandwidth using the  `device_local_copy`  test, which measures the bandwidth of  `cuMemcpyAsync`  between device buffers local to the GPU across different message sizes:
+이 도구의 `device_local_copy` 테스트로 같은 GPU 안의 디바이스 버퍼 사이에서 `cuMemcpyAsync`가 내는 대역폭을 메시지 크기별로 측정해 우리 H100의 로컬 메모리 대역폭을 확인할 수 있습니다.
 
 <Sidenote>
 
-`cuMemcpyAsync`  is a CUDA driver API function that asynchronously copies data between two memory pointers, inferring the type of transfer (host-to-host, host-to-device, device-to-device, or device-to-host).
+`cuMemcpyAsync`는 호스트에서 호스트로, 호스트에서 디바이스로, 디바이스에서 디바이스로, 디바이스에서 호스트로 가는 전송 중 어떤 유형인지 자동으로 판별해 두 메모리 포인터가 가리키는 위치 사이에서 데이터를 비동기적으로 복사하는 CUDA 드라이버 API 함수입니다.
 </Sidenote>
 
   
@@ -4505,65 +4505,65 @@ memcpy local GPU(column) bandwidth (GB/s)
     yColumn: "bandwidth",
     runColumn: "run_name",
     xScaleType: "log",
-    xAxisLabel: "Message size (bytes)",
-    yAxisLabel: "Bandwidth (GB/s)",
-    referenceLine: { value: 1975, label: "Max" },
+    xAxisLabel: "메시지 크기(바이트)",
+    yAxisLabel: "대역폭(GB/s)",
+    referenceLine: { value: 1975, label: "최댓값" },
     xFormatAsFileSize: true
   }}
-  title="Measured H100 local memory bandwidth"
+  title="H100 로컬 메모리 대역폭 실측값"
 />
 
 
 
-The results reveal an important characteristic of memory systems:  **For small message sizes (< 1 MB), we're latency-bound**  rather than bandwidth-bound. The overhead of initiating memory transfers dominates performance, preventing us from reaching peak bandwidth. However,  **for large message sizes (≥ 1 MB), we achieve sustained bandwidth of ~1,500 GB/s for both read and write operations** .
+측정 결과를 보면 **메시지가 작을 때(< 1 MB)는 대역폭보다 지연 시간이 성능을 좌우한다는** 메모리 시스템의 중요한 특성이 드러납니다. 메모리 전송을 시작할 때 드는 오버헤드가 워낙 커서 최대 대역폭에 도달하지 못합니다. 반면 **메시지가 클 때(≥ 1 MB)는 읽기와 쓰기 모두 약 1,500 GB/s의 대역폭을 꾸준히 유지합니다**.
 
-Since HBM bandwidth accounts for both reads and writes happening simultaneously, we sum these to get  **3 TB/s total bidirectional bandwidth**  (1,519 read + 1,519 write), which closely validates the H100's theoretical 3.35 TB/s HBM3 specification.
+HBM 대역폭에는 동시에 일어나는 읽기와 쓰기가 모두 포함되므로 두 값을 더하면 **총 양방향 대역폭은 3 TB/s**(읽기 1,519 + 쓰기 1,519)가 되고, 이 값은 H100 HBM3의 이론상 사양인 3.35 TB/s에 근접해 사양을 실측으로 거의 그대로 뒷받침합니다.
 
-#### Roofline Model
+#### 루프라인 모델
 
-Understanding whether your kernel is compute-bound or memory-bound determines which optimizations will help. There are two scenarios:
+어떤 최적화가 효과를 낼지는 커널에 연산 병목이 있는지, 메모리 병목이 있는지에 따라 달라집니다. 두 가지 경우를 살펴보겠습니다.
 
-- If you're  **memory-bound**  (spending most time moving data), increasing compute throughput won't help: You need to reduce memory traffic through techniques like operator fusion. 
-- If you're  **compute-bound**  (spending most time on FLOPs), optimizing memory access patterns won't help: You need more compute power or better algorithms.
+- 데이터를 옮기는 데 대부분의 시간을 쓰는 **메모리 병목** 상황에서는 연산 처리량을 높여도 소용이 없으므로 연산자 융합 같은 기법으로 메모리와 주고받는 데이터양을 줄여야 합니다.
+- 부동소수점 연산(FLOPs)에 대부분의 시간을 쓰는 **연산 병목** 상황에서는 메모리 접근 패턴을 최적화해도 소용이 없으므로 연산 성능을 높이거나 더 나은 알고리즘을 써야 합니다.
 
-The  *roofline model*  provides a visual framework for understanding these performance characteristics and identifying optimization opportunities. A roofline view is available in the Nsight Compute profiling tool we mentioned earlier. Here's what we get when we apply it to our kernel:
+*루프라인 모델*(roofline model)을 활용하면 이런 성능 특성을 시각적으로 파악하고 어디를 최적화할 수 있을지 찾아낼 수 있습니다. 앞서 소개한 프로파일링 도구인 Nsight Compute에서도 루프라인 차트를 볼 수 있습니다. 우리 커널에 적용한 결과는 다음과 같습니다.
 
-<Reference caption="Roofline chart showing kernel performance boundaries (source: <a href='https://docs.nvidia.com/nsight-compute/ProfilingGuide/index.html'>
+<Reference caption="커널의 성능 한계를 보여 주는 루프라인 차트(출처: <a href='https://docs.nvidia.com/nsight-compute/ProfilingGuide/index.html'>
 
 NVIDIA Nsight Compute Profiling Guide</a>).">
 
-<Image src={image_2881384e_bcac_80ed_9bdf_c077977d77b8} alt="Image" />
+<Image src={image_2881384e_bcac_80ed_9bdf_c077977d77b8} alt="메모리 대역폭 한계선과 연산 성능 한계선, 메모리 병목 영역에 있는 커널의 실측값을 표시한 루프라인 차트" />
 </Reference>
 
-Let's see how to read this chart. It has two axes:
+이 차트를 어떻게 읽는지 알아보겠습니다. 차트에는 두 축이 있습니다.
 
-- The vertical axis ( **Performance** ) shows the number of FLOPs achieved, using a logarithmic scale to accommodate the large range of values.
-- The horizontal axis ( **Arithmetic Intensity** ) represents the ratio of work to memory traffic, measured in FLOPs per byte. Again, it uses a logarithmic scale.
+- 세로축은 실제로 달성한 **성능**을 FLOPs로 나타내며, 값의 범위가 넓어 로그 눈금을 사용합니다.
+- 가로축은 메모리와 주고받는 데이터양 대비 연산량의 비율인 **연산 집약도**(arithmetic intensity)를 바이트당 FLOPs로 나타냅니다. 가로축에도 로그 눈금을 사용합니다.
 
-The roofline itself consists of two boundaries:
+루프라인 자체는 두 개의 한계선으로 이루어집니다.
 
-- The  **memory bandwidth boundary**  (the sloped line) is determined by the GPU's memory transfer rate (HBM bandwidth). Performance along this line is limited by how fast data can be moved.
-- The  **peak performance boundary**  (the flat line) is determined by the GPU's maximum compute throughput. Performance along this line is limited by how fast computations can be executed.
+- 기울어진 **메모리 대역폭 한계선**은 GPU의 메모리 전송 속도인 HBM 대역폭에 따라 결정됩니다. 이 선에서는 데이터를 얼마나 빠르게 옮길 수 있는지가 성능을 제한합니다.
+- 수평으로 뻗은 **최고 성능 한계선**은 GPU의 최대 연산 처리량에 따라 결정됩니다. 이 선에서는 연산을 얼마나 빠르게 수행할 수 있는지가 성능을 제한합니다.
 
-The  **ridge point**  where these boundaries meet represents the transition between memory-bound and compute-bound regimes.
+두 한계선이 만나는 **교점**(ridge point)은 메모리 병목에서 연산 병목으로 바뀌는 지점입니다.
 
-We can interpret the performance by looking at the two divided regions of the chart:
+차트를 두 영역으로 나눠 보면 성능을 다음과 같이 해석할 수 있습니다.
 
-- Kernels in the  **memory-bound**  region (below the sloped boundary) are limited by memory bandwidth. The GPU is waiting for data; increasing compute power won't help. Optimizations should focus on reducing memory traffic through techniques like operator fusion, better memory access patterns, or increasing arithmetic intensity.
-- Kernels in the  **compute-bound**  region (below the flat boundary) are limited by compute throughput. The GPU has enough data but can't process it fast enough. Optimizations should focus on algorithmic improvements or leveraging specialized hardware like Tensor Cores.
+- 기울어진 한계선 아래의 **메모리 병목** 영역에 있는 커널은 메모리 대역폭의 제약을 받습니다. GPU가 데이터를 기다리고 있으므로 연산 성능을 높여도 소용이 없습니다. 연산자 융합, 메모리 접근 패턴 개선, 연산 집약도 향상 등의 기법으로 메모리와 주고받는 데이터양을 줄이는 데 집중해야 합니다.
+- 수평 한계선 아래의 **연산 병목** 영역에 있는 커널은 연산 처리량의 제약을 받습니다. GPU에 데이터는 충분하지만 처리 속도가 따라가지 못합니다. 알고리즘을 개선하거나 텐서 코어 같은 특수 하드웨어를 활용하는 데 집중해야 합니다.
 
-The  **achieved value**  (the plotted point) shows where your kernel currently sits. The distance from this point to the roofline boundary represents your optimization headroom: The closer to the boundary, the more optimal your kernel's performance.
+차트에 점으로 표시한 **실측값**은 현재 커널의 성능이 어느 수준인지 보여 줍니다. 이 점과 루프라인 사이의 거리가 곧 최적화할 수 있는 여지이므로, 거리가 짧을수록 커널의 성능이 최적에 가깝습니다.
 
-In our example, the kernel sits in the memory-bound region, indicating that there's still room for improvement by optimizing memory traffic.
+우리 예시에서는 커널이 메모리 병목 영역에 있으므로 메모리와 주고받는 데이터양을 최적화해 성능을 더 개선할 여지가 있습니다.
 
 <Sidenote>
 
-For a deeper dive into GPU internals, including detailed explanations of CUDA Cores, Tensor Cores, memory hierarchies, and low-level optimization techniques, check out the [Ultra-Scale Playbook](https://huggingface.co/spaces/nanotron/ultrascale-playbook).
+CUDA 코어와 텐서 코어, 메모리 계층 구조, 저수준 최적화 기법을 비롯해 GPU 내부를 더 깊이 들여다보고 싶다면 [Ultra-Scale Playbook](https://huggingface.co/spaces/nanotron/ultrascale-playbook)을 살펴보세요.
 </Sidenote>
 
  
 
-Now that we understand what happens  *inside*  a GPU, let's zoom out and explore how GPUs communicate with the rest of the world.
+이제 GPU *안*에서 어떤 일이 일어나는지 알았으니, 시야를 넓혀 GPU가 바깥세상과 어떻게 통신하는지 알아보겠습니다.
 
 ### Outside a GPU: How GPUs Talk to the World
 
